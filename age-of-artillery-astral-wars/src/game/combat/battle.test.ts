@@ -255,3 +255,32 @@ describe('apuntar sobre el campo', () => {
     expect(mobile.prevPower).toBe(68);
   });
 });
+
+describe('guía táctil sin viento y potencia elegida', () => {
+  it('conserva la diferencia entre la guía sin viento y el tiro real', () => {
+    const sim = makeSim();
+    const player = sim.playerMobile()!;
+    sim.previewEnabled = false;
+    sim.setAngle(48);
+    sim.setPower(72);
+    sim.wind = { strength: 25, dir: 0, gust: 1 };
+    expect(sim.getTrajectoryPreview()).toBeNull();
+    const a = sim.getTrajectoryPreview('noWind');
+    sim.wind = { strength: 25, dir: 180, gust: 1 };
+    const b = sim.getTrajectoryPreview('noWind');
+    expect(a?.points.length).toBeGreaterThan(5);
+    expect(b?.points).toEqual(a?.points);
+    expect(player.shotsFired).toBe(0);
+    sim.fire('s1');
+    expect(player.prevPower).toBe(72);
+    expect(player.prevAngle).toBe(48);
+  });
+  it('elige potencia por distancia y acota el gesto a 5–100%', () => {
+    const player = makeSim().playerMobile()!;
+    const near = touchAimAt(player,{ x:player.x+30,y:player.y })!;
+    const far = touchAimAt(player,{ x:player.x+150,y:player.y-140 })!;
+    expect(near.power).toBeGreaterThanOrEqual(5);
+    expect(far.power).toBeGreaterThan(near.power);
+    expect(touchAimAt(player,{ x:player.x+900,y:player.y-600 })?.power).toBe(100);
+  });
+});

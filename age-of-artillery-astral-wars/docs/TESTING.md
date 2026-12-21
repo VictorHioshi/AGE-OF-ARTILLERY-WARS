@@ -99,3 +99,7 @@ La compilación estática se probó en Chromium: guardar una trayectoria y cambi
 En 844×390 y 667×375 el terreno debe ocupar el ancho entre márgenes, sin cubrir la fila táctil. En 390×844 se mantienen el ángulo, la potencia y el disparo, junto al aviso para girar. Revisar que el menú y la configuración abran aparte, y que cerrar Opciones devuelve el control. Una cancelación táctil no dispara; mantener y soltar dispara una vez. Comprobar también un disparo con barra espaciadora en escritorio.
 
 Antes de entrar a la partida, seleccionar otro Mobile y verificar que sus tres nombres de disparo cambian. En el campo, pulsar y arrastrar desde ambos lados del Mobile debe orientar y ajustar el ángulo sin disparar. Con el primer tiro confirmado debe aparecer una marca de potencia y el ángulo anterior. En pantalla completa se conserva la partida. La cámara arranca centrada y solo sigue al proyectil al activar la opción.
+
+### Tiro táctil sin carga temporizada
+
+En móvil, arrastrar sobre el campo modifica ángulo y potencia según la distancia. La curva punteada ignora el viento, el disparo real no. Verificar que mantener el botón de disparo quieto no cambia la potencia y soltarlo encima confirma un solo tiro; cancelar no consume turno ni disparo. Las flechas de movimiento y S1/S2/SS están en una sola fila. El teclado de PC conserva la carga por tiempo.

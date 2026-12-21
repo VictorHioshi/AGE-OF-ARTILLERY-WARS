@@ -8,6 +8,8 @@ export const bridge = {
   scene: null as { setZoom: (z: number) => void; aimWorldAt: (x: number, y: number) => { x: number; y: number } } | null,
   followCamera: false,
   touchAim: false,
+  mobileShotGuide: false,
+  previewWeapon: 's1' as 's1' | 's2' | 'ss',
   zoom: 1,
   quality: 'high' as QualityLevel,
 };

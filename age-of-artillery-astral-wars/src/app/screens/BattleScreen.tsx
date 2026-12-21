@@ -17,6 +17,7 @@ import WindCompass from '../components/WindCompass';
 import PilotPortrait from '../components/PilotPortrait';
 
 type ShotKey = 's1' | 's2' | 'ss';
+const TOUCH_LAYOUT = '(max-width: 650px), (max-height: 550px) and (max-width: 1050px)';
 
 interface HudSnapshot {
   phase: string;
@@ -127,6 +128,7 @@ export default function BattleScreen() {
   const grantedRef = useRef(false);
   const selectedShotRef = useRef<ShotKey>('s1');
   const firePointer = useRef<number | null>(null);
+  const instantFire = useRef(false);
   const movePointer = useRef<number | null>(null);
   const aimPointer = useRef<number | null>(null);
   const keyboardCharge = useRef(false);
@@ -182,6 +184,7 @@ export default function BattleScreen() {
     setFollowCamera(false);
     keyboardCharge.current = false;
     setSelectedShot('s1');
+    bridge.previewWeapon = 's1';
     setControlsOpen(false);
   }, [session]);
 
@@ -253,7 +256,10 @@ export default function BattleScreen() {
     }
     sim.previewEnabled = st.settings.trajectoryHelp && (sim.mode === 'training' || sim.mode === 'lesson');
     bridge.sim = sim;
-    const phoneLayout = window.matchMedia("(max-width: 650px), (max-height: 550px) and (max-width: 1050px)");
+    const phoneLayout = window.matchMedia(TOUCH_LAYOUT);
+    const syncGuide = () => { bridge.mobileShotGuide = phoneLayout.matches; };
+    syncGuide();
+    phoneLayout.addEventListener('change',syncGuide);
     const viewSize = () => {
       const rect = container.getBoundingClientRect();
       const ratio = rect.width / Math.max(1, rect.height);
@@ -287,6 +293,8 @@ export default function BattleScreen() {
 
     return () => {
       resize.disconnect();
+      phoneLayout.removeEventListener('change',syncGuide);
+      bridge.mobileShotGuide = false;
       game.destroy(true);
       bridge.sim = null;
       bridge.scene = null;
@@ -394,6 +402,7 @@ export default function BattleScreen() {
 
   const selectShot = (key: ShotKey) => {
     setSelectedShot(key);
+    bridge.previewWeapon = key;
     bridge.sim?.setPreviewShot(key);
   };
 
@@ -412,6 +421,7 @@ export default function BattleScreen() {
     if (!aim) return;
     sim.setFacing(aim.facing);
     sim.setAngle(aim.angle);
+    if (bridge.mobileShotGuide) sim.setPower(aim.power);
     setHud(buildSnapshot(sim));
   };
 
@@ -443,15 +453,24 @@ export default function BattleScreen() {
     sim?.setMoveDir(0);
   };
   const fireStart = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || firePointer.current !== null || keyboardCharge.current || !sim?.beginCharge()) return;
+    if (e.button !== 0 || firePointer.current !== null || keyboardCharge.current || !sim || !hud?.canAct) return;
+    const instant = bridge.mobileShotGuide;
+    if (!instant && !sim.beginCharge()) return;
+    instantFire.current = instant;
     firePointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const fireStop = (e: ReactPointerEvent<HTMLButtonElement>, cancel: boolean) => {
     if (firePointer.current !== e.pointerId) return;
     firePointer.current = null;
-    if (cancel || !hud?.canAct) sim?.cancelCharge();
-    else sim?.release(selectedShotRef.current);
+    if (!sim || cancel || !hud?.canAct || sim.activeMobile()?.isBot) { sim?.cancelCharge(); return; }
+    if (instantFire.current) {
+      const box = e.currentTarget.getBoundingClientRect();
+      if (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) {
+        sim.fire(selectedShotRef.current);
+        setHud(buildSnapshot(sim));
+      }
+    } else sim.release(selectedShotRef.current);
   };
 
   const itemButtons = (() => {
@@ -503,6 +522,13 @@ export default function BattleScreen() {
                 <div className="touch-extra-row">
                   {[1, 1.25, 1.5].map((z) => <button key={z} type="button" className="btn"
                     aria-pressed={zoom === z} onClick={() => applyZoom(z)}>{z}×</button>)}
+                </div>
+                <p>Ajuste fino</p>
+                <div className="touch-extra-row">
+                  <button className="btn" aria-label="Bajar ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>−1°</button>
+                  <button className="btn" aria-label="Subir ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>+1°</button>
+                  <button className="btn" aria-label="Bajar potencia un punto" disabled={!hud.canAct} onClick={() => sim?.setPower(Math.max(5,hud.power-1))}>−1%</button>
+                  <button className="btn" aria-label="Subir potencia un punto" disabled={!hud.canAct} onClick={() => sim?.setPower(Math.min(100,hud.power+1))}>+1%</button>
                 </div>
                 <p>Objetos</p>
                 <div className="touch-extra-row">
@@ -597,9 +623,9 @@ export default function BattleScreen() {
                 onPointerDown={(e) => moveStart(e,1)}
                 onPointerUp={moveStop} onPointerCancel={moveStop} onLostPointerCapture={moveStop}
               >▶</button>
-              <button className="btn small" disabled={!hud.canAct} onClick={() => sim?.setFacing()}>Girar</button>
+              <button className="btn small mobile-optional-control" disabled={!hud.canAct} onClick={() => sim?.setFacing()}>Girar</button>
             </div>
-            <div className="control-row">
+            <div className="control-row mobile-optional-control">
               <button className="hold-btn" aria-label="Subir el ángulo" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>▲</button>
               <span className="readout" aria-label="Ángulo actual">{Math.round(hud.angle)}°</span>
               <button className="hold-btn" aria-label="Bajar el ángulo" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>▼</button>
@@ -607,6 +633,7 @@ export default function BattleScreen() {
           </div>
 
           <div className="hud-bottom-center panel">
+            <span className="touch-angle-value" aria-label="Ángulo actual">{Math.round(hud.angle)}°</span>
             <div className="power-label">
               <span>Potencia</span>
               <strong>{Math.round(hud.power)}%</strong>
@@ -617,6 +644,7 @@ export default function BattleScreen() {
                 aria-label={`Potencia anterior ${Math.round(hud.prevPower)}%`}
                 style={{ left: `${hud.prevPower}%` }} />}
             </div>
+            <span className="touch-guide-label">Guía sin viento</span>
             <div className="previous-shot-reference" aria-label="Último disparo">
               {hud.prevAngle === null || hud.prevPower === null ? 'Sin tiro anterior' :
                 `Anterior: ${Math.round(hud.prevAngle)}° · ${Math.round(hud.prevPower)}%`}

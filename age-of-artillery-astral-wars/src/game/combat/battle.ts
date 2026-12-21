@@ -1168,11 +1168,11 @@ export class BattleSim {
     this.lessonUsedItems = [];
   }
 
-  // ---------- Vista previa (entrenamiento y academia) ----------
+  // ---------- Vista previa ----------
 
-  getTrajectoryPreview(): ShotSimulation | null {
+  getTrajectoryPreview(mode: 'practice' | 'noWind' = 'practice'): ShotSimulation | null {
     const m = this.activeMobile();
-    if (!m || !m.alive || this.phase !== 'aim' || !this.previewEnabled) return null;
+    if (!m || m.isBot || !m.alive || this.phase !== 'aim' || (mode === 'practice' && !this.previewEnabled)) return null;
     const shot = m.config.shots[this.previewShotId];
     const config = effectiveProjectile(m, shot);
     const muzzle = muzzleOf(m);
@@ -1183,7 +1183,7 @@ export class BattleSim {
       power: clamp(m.power, MIN_POWER, MAX_POWER),
       facing: m.facing,
       config,
-      wind: this.wind,
+      wind: mode === 'noWind' ? { strength: 0, dir: 0, gust: 1 } : this.wind,
       gravity: this.gravity,
       solid: (x, y) => this.terrain.solidAt(x, y),
       mobileAt: (x, y, extra) => this.mobileAt(x, y, extra, m.id),

@@ -442,7 +442,7 @@ export class BattleScene extends Phaser.Scene {
     this.previewTimer -= dt;
     const active = sim.activeMobile();
     this.aimGuideG.clear();
-    if (bridge.touchAim && sim.phase === 'aim' && active && !active.isBot) {
+    if (bridge.touchAim && !bridge.mobileShotGuide && sim.phase === 'aim' && active && !active.isBot) {
       const base = muzzleOf(active);
       const angle = degToRad(active.angle);
       const dir = { x: Math.cos(angle) * active.facing, y: -Math.sin(angle) };
@@ -450,18 +450,34 @@ export class BattleScene extends Phaser.Scene {
       this.aimGuideG.lineBetween(base.x,base.y,base.x+dir.x*118,base.y+dir.y*118);
       this.aimGuideG.strokeCircle(base.x+dir.x*118,base.y+dir.y*118,5);
     }
-    const show = sim.phase === 'aim' && sim.previewEnabled && active;
+    const mobileGuide = bridge.mobileShotGuide;
+    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled) && active && !active.isBot;
     if (!show) {
       this.previewG.clear();
+      this.previewKey = '';
+      this.previewPoints = [];
       return;
     }
-    const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${sim.wind.strength}|${sim.wind.dir}|${sim.wind.gust}|${sim.turnIndex}|${active.id}|${active.facing}`;
-    if (key !== this.previewKey) {
+    const windKey = mobileGuide ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
+    const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${bridge.previewWeapon}`;
+    if (key !== this.previewKey && this.previewTimer <= 0) {
+      this.previewTimer = 0.035;
       this.previewKey = key;
-      this.previewPoints = sim.getTrajectoryPreview()?.points ?? [];
+      this.previewPoints = sim.getTrajectoryPreview(mobileGuide ? 'noWind' : 'practice')?.points ?? [];
     }
     this.previewG.clear();
     if (!this.previewPoints.length) return;
+    if (mobileGuide) {
+      this.previewG.fillStyle(0xffedc8,0.88);
+      let lastDot: { x: number; y: number } | undefined;
+      for (const point of this.previewPoints) {
+        if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 22) {
+          this.previewG.fillCircle(point.x,point.y,4.6);
+          lastDot = point;
+        }
+      }
+      return;
+    }
     this.previewG.lineStyle(2, 0xffffff, 0.35);
     for (let i = 1; i < this.previewPoints.length; i += 2) {
       const a = this.previewPoints[i - 1];

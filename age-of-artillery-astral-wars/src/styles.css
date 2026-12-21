@@ -1182,3 +1182,35 @@ img.mobile-portrait, img.pilot-portrait { object-fit: contain; }
     text-overflow: ellipsis; white-space: nowrap;
   }
 }
+
+/* Compact mobile controls: one strip of buttons plus a slim shot ruler. */
+.touch-angle-value, .touch-guide-label { display: none; }
+@media (max-width: 650px), (max-height: 550px) and (max-width: 1050px) {
+  .battle-screen {
+    --touch-top: max(39px,calc(36px + env(safe-area-inset-top)));
+    --touch-bottom: calc(69px + env(safe-area-inset-bottom));
+  }
+  .battle-screen.battle-lesson { --touch-top: max(76px,calc(73px + env(safe-area-inset-top))); }
+  .touch-status { min-height: 36px; background: #151229b3; }
+  .touch-status .btn { min-height: 34px; padding-inline: 7px; }
+  .hud .mobile-optional-control { display: none; }
+  .hud-bottom-left, .hud-bottom-right { padding: 0; gap: 3px; background: transparent; bottom: max(2px,env(safe-area-inset-bottom)); }
+  .hud-bottom-left .hold-btn { min-height: 44px; min-width: 44px; }
+  .hud-bottom-right {
+    display: flex; flex-direction: row; align-items: stretch;
+    width: clamp(204px,65vw,440px);
+  }
+  .hud-bottom-right .shot-row { flex: 1 1 168px; }
+  .hud-bottom-right .shot-btn { min-height: 44px; }
+  .hud-bottom-right .fire-row { flex: 0 0 clamp(73px,24%,112px); }
+  .hud-bottom-right .fire-btn { min-height: 44px; font-size: .77rem; border-radius: 8px; }
+  .hud-bottom-center { bottom: calc(47px + env(safe-area-inset-bottom)); height: 19px; padding-inline: 5px; gap: 6px; }
+  .hud-bottom-center .power-label { min-width: auto; }
+  .touch-angle-value, .touch-guide-label { display: block; font-size: .64rem; white-space: nowrap; }
+  .touch-angle-value { color: var(--gold); min-width: 20px; }
+  .touch-guide-label { color: var(--muted); }
+}
+@media (max-width: 430px) {
+  .touch-guide-label { display: none; }
+  .hud-bottom-right { width: 66%; }
+}
