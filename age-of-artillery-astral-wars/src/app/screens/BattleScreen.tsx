@@ -196,7 +196,8 @@ export default function BattleScreen() {
     bridge.followCamera = false;
     bridge.compareWind = false;
     bridge.windShift = null;
-    bridge.liveImpact = null;
+    bridge.referenceImpact = null;
+    bridge.practiceImpact = null;
     setCompare(false);
     setCalibration(null);
     setFollowCamera(false);
@@ -534,6 +535,7 @@ export default function BattleScreen() {
   const practiceTools = sim?.mode === 'training' && hud && (
     <div className="practice-wind-tools">
       <button type="button" className="btn small" aria-pressed={compare} onClick={toggleCompare}>Comparar viento</button>
+      <p className="note">Prueba primero con viento 0. Luego súbelo y mide de la cruz dorada al círculo verde: cada marca larga equivale a un Mobile. Compensa hacia el lado contrario y comprueba el tiro.</p>
       <div className="practice-wind-presets">
         {PRACTICE_WIND_LEVELS.filter(n=>n<=sim.map.windMax).map(n=><button type="button" key={n}
           className="btn small" disabled={!hud.canAct} aria-pressed={n===hud.wind.strength}
@@ -586,14 +588,14 @@ export default function BattleScreen() {
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
           {hud.canAct && (
-            <div className="wind-compare-hint live-impact-hint" aria-label="Impacto previsto" title="Arrastra la mira azul. Pulsa Disparar cuando la cruz verde esté donde quieres."
-              data-impact-x={bridge.liveImpact ? Math.round(bridge.liveImpact.x) : undefined}
-              data-impact-y={bridge.liveImpact ? Math.round(bridge.liveImpact.y) : undefined}>
-              {bridge.liveImpact ? (
-                <><strong>{bridge.liveImpact.direct ? 'Rival en la mira' : 'Impacto con viento'}</strong>
-                  {' · cruz verde'}
-                  {compare && ` · Desvío: ${formatShift(bridge.windShift)}`}</>
-              ) : 'Sin impacto previsto · Ajusta ángulo o potencia'}
+            <div className="wind-compare-hint live-impact-hint manual-impact-hint" aria-label="Referencia de tiro sin viento"
+              data-reference-x={bridge.referenceImpact ? Math.round(bridge.referenceImpact.x) : undefined}
+              data-reference-y={bridge.referenceImpact ? Math.round(bridge.referenceImpact.y) : undefined}
+              data-practice-x={compare && bridge.practiceImpact ? Math.round(bridge.practiceImpact.x) : undefined}
+              title="Arrastra la mira azul. Cada marca larga de la regla equivale a un ancho de Mobile. Corrige según el viento antes de disparar.">
+              {compare
+                ? <><strong>Dorado: sin viento · Verde: con viento</strong>{bridge.windShift !== null && ` · Desvío: ${formatShift(bridge.windShift)}`}</>
+                : <><strong>Guía sin viento</strong> · 1 marca larga = 1 Mobile</>}
             </div>
           )}
 
@@ -614,7 +616,7 @@ export default function BattleScreen() {
                     aria-pressed={zoom === z} onClick={() => applyZoom(z)}>{z}×</button>)}
                 </div>
                 <button type="button" className="btn" aria-pressed={grid} onClick={toggleGrid}>Cuadrícula</button>
-                <p>1 casilla = 1 Mobile estándar. La × rosa marca tu primer impacto del tiro anterior.</p>
+                <p>Cada marca larga de la regla mide un ancho de Mobile. La × rosa marca dónde cayó el tiro anterior.</p>
                 {practiceTools}
                 <p>Arrastra la mira azul: gírala para cambiar el ángulo, aléjala para dar fuerza y acércala para quitarla. Suelta para fijar.</p>
                 <div className="touch-extra-row">
@@ -742,7 +744,7 @@ export default function BattleScreen() {
                 aria-label={`Potencia anterior ${Math.round(hud.prevPower)}%`}
                 style={{ left: `${hud.prevPower}%` }} />}
             </div>
-            <span className="touch-guide-label">{compare ? 'Verde: con viento · Oro: sin viento' : 'Cruz verde: impacto'}</span>
+            <span className="touch-guide-label">{compare ? 'Verde: con viento' : 'Dorado: sin viento'}</span>
             <span className="touch-rank" title="Bonus solo al dañar a un rival">
               {hud.shotBonus ? `${hud.shotBonus.label} +${hud.shotBonus.percent}%` : shotRank(hud.angle).label}
             </span>

@@ -15,7 +15,7 @@ export function landingShift(base: ShotSimulation | null, blown: ShotSimulation 
 
 export function formatShift(cells: number | null) {
   if (cells === null) return 'sin impacto comparable';
-  if (cells === 0) return '0 casillas';
+  if (cells === 0) return '0 anchos';
   const value = Math.abs(cells);
-  return `${value.toLocaleString('es-PE')} ${value === 1 ? 'casilla' : 'casillas'} ${cells > 0 ? '→' : '←'}`;
+  return `${value.toLocaleString('es-PE')} ${value === 1 ? 'ancho' : 'anchos'} ${cells > 0 ? 'a la derecha' : 'a la izquierda'}`;
 }

@@ -360,7 +360,7 @@ describe('regla del campo y calibración de viento', () => {
     expect(landingShift(mark,mark)).toBe(0);
     expect(landingShift(mark,{...mark,impact:{x:600+2*AIM_CELL,y:580}})).toBe(2);
     expect(landingShift(mark,{...mark,impact:{x:600-AIM_CELL,y:620}})).toBe(-1);
-    expect(formatShift(-1)).toBe('1 casilla ←');
+    expect(formatShift(-1)).toBe('1 ancho a la izquierda');
     expect(landingShift(mark,{...mark,endReason:'out'})).toBeNull();
   });
   it('compara con la física real, conserva el viento elegido y no dispara al medir', () => {
@@ -436,6 +436,25 @@ describe('impacto previsto al apuntar a mano', () => {
     const original = [m.angle,m.power,m.shotsFired];
     expect(sim.getTrajectoryPreview('live')).not.toBeNull();
     expect([m.angle,m.power,m.shotsFired]).toEqual(original);
+  });
+
+  it.each(['solo','team','training'] as const)('mantiene la referencia al variar el viento en %s y limita la comparación', (mode) => {
+    const sim = makeSim({mode});
+    sim.setAngle(35);
+    sim.setPower(60);
+    sim.wind = { strength:0, dir:0, gust:1 };
+    const calm = sim.getManualAimGuide(false);
+    sim.wind = { strength:4, dir:0, gust:1 };
+    const blown = sim.getManualAimGuide(false);
+    expect(calm.reference?.impact).toBeTruthy();
+    expect(blown.reference).toEqual(calm.reference);
+    expect(blown.withWind).toBeNull();
+    const compare = sim.getManualAimGuide(true);
+    if (mode === 'training') {
+      expect(landingShift(compare.reference,compare.withWind)!).toBeGreaterThan(0);
+    } else {
+      expect(compare.withWind).toBeNull();
+    }
   });
 
 });

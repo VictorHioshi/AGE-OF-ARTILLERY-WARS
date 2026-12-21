@@ -1379,3 +1379,5 @@ button:focus-visible, select:focus-visible { outline: 2px solid #b9f9ee; outline
   .astral-topbar + .app-main { padding-top: 8px; padding-bottom: 16px; }
   .astral-loadout .picker-mobiles { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
+
+.manual-impact-hint { color: #fff0c4; border-color: #e5b56e73; }

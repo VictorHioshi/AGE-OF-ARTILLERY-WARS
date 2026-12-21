@@ -44,7 +44,7 @@ export default function Settings() {
           <span>Mostrar el arco punteado</span>
         </label>
         <p className="muted">
-          La cruz verde muestra el impacto previsto con viento en todos los modos, aunque ocultes el arco.
+          La cruz dorada marca el impacto sin viento. En Práctica, «Comparar viento» añade el impacto previsto con viento.
         </p>
       </section>
 

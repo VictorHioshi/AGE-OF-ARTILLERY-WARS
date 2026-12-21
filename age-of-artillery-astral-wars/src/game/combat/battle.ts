@@ -1210,6 +1210,13 @@ export class BattleSim {
 
   get previewShot(): 's1' | 's2' | 'ss' { return this.previewShotId; }
 
+  getManualAimGuide(compareWind: boolean) {
+    return {
+      reference: this.getTrajectoryPreview('live', {strength:0,dir:0,gust:1}),
+      withWind: compareWind && this.mode === 'training' ? this.getTrajectoryPreview('live') : null,
+    };
+  }
+
   getTrajectoryPreview(mode: 'practice' | 'noWind' | 'compare' | 'live' = 'practice', practiceWind?: WindState): ShotSimulation | null {
     const m = this.activeMobile();
     if (!m || m.isBot || !m.alive || this.phase !== 'aim' ||

@@ -522,7 +522,8 @@ export class BattleScene extends Phaser.Scene {
       this.guideImpact = null;
       this.comparisonImpact = null;
       bridge.windShift = null;
-      bridge.liveImpact = null;
+      bridge.referenceImpact = null;
+      bridge.practiceImpact = null;
       return;
     }
     {
@@ -550,26 +551,15 @@ export class BattleScene extends Phaser.Scene {
     if (key !== this.previewKey && this.previewTimer <= 0) {
       this.previewTimer = 0.025;
       this.previewKey = key;
-      const guide = sim.getTrajectoryPreview('live');
-      this.previewPoints = guide?.points ?? [];
-      this.guideImpact = landingPoint(guide);
-      const reference = compare ? sim.getTrajectoryPreview('live',{strength:0,dir:0,gust:1}) : null;
-      this.comparisonImpact = landingPoint(reference);
-      bridge.windShift = compare ? landingShift(reference,guide) : null;
-      const impact = this.guideImpact;
-      bridge.liveImpact = impact ? {
-        ...impact,
-        direct: !!guide?.events.some(event=>event.type==='explosion' && !!event.directTargetId &&
-          sim.mobileById(event.directTargetId)?.team !== active.team),
-      } : null;
+      const {reference, withWind} = sim.getManualAimGuide(compare);
+      this.previewPoints = reference?.points ?? [];
+      this.guideImpact = landingPoint(reference);
+      this.comparisonImpact = landingPoint(withWind);
+      bridge.referenceImpact = this.guideImpact;
+      bridge.practiceImpact = this.comparisonImpact;
+      bridge.windShift = compare ? landingShift(reference,withWind) : null;
     }
     this.previewG.clear();
-    if (!this.previewPoints.length) return;
-    if (compare && this.comparisonImpact) {
-      const {x,y} = this.comparisonImpact;
-      this.comparisonG.lineStyle(3,0xffd884,.95);
-      this.comparisonG.strokeCircle(x,y,14);
-    }
     const u = 1/this.cameras.main.zoom;
     let lastDot: { x: number; y: number } | undefined;
     if (sim.previewEnabled) {
@@ -577,12 +567,23 @@ export class BattleScene extends Phaser.Scene {
         if (lastDot && Math.hypot(point.x-lastDot.x,point.y-lastDot.y) < 27*u) continue;
         this.previewG.fillStyle(0x12172c,.88);
         this.previewG.fillCircle(point.x,point.y,5.3*u);
-        this.previewG.fillStyle(0xc4ffe5,.78);
+        this.previewG.fillStyle(0xffefcf,.84);
         this.previewG.fillCircle(point.x,point.y,2.8*u);
         lastDot = point;
       }
     }
     if (this.guideImpact) this.drawImpactRuler(this.guideImpact.x,this.guideImpact.y,u);
+    if (compare && this.comparisonImpact) {
+      const {x,y} = this.comparisonImpact;
+      const g = this.comparisonG;
+      // A dot inside the ring keeps both guides readable at wind zero.
+      g.lineStyle(5*u,0x101c2c,.96);
+      g.strokeCircle(x,y,11*u);
+      g.lineStyle(2.5*u,0x99ffc8,1);
+      g.strokeCircle(x,y,11*u);
+      g.fillStyle(0x99ffc8,1);
+      g.fillCircle(x,y,3*u);
+    }
   }
 
   private drawImpactRuler(x: number, y: number, u: number): void {
@@ -606,7 +607,7 @@ export class BattleScene extends Phaser.Scene {
     };
     g.lineStyle(5*u,0x09182b,.96);
     draw();
-    g.lineStyle(2.3*u,0xa2ffcd,1);
+    g.lineStyle(2.3*u,0xffd37e,1);
     draw();
   }
 
