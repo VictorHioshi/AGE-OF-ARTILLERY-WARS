@@ -104,3 +104,7 @@ Resultado en [CALIBRATION_TABLES.md](CALIBRATION_TABLES.md).
 ## Verificación
 
 `npm test` ejecuta 34 pruebas, incluidas: determinismo, submuestreo anti-túnel, viento a favor/en contra, sensibilidad ligero/pesado, turnos, caída, lecciones y bots.
+
+## Contrato del motor en Astral Awakening
+
+Las unidades son píxeles, segundos y aceleraciones del juego ficticio. El ápice se detecta al cambiar el signo de velocidad vertical; un racimo se separa una única vez allí. La perforación registra los IDs ya tocados por cada proyectil. El laboratorio, la previsualización en modos de práctica y los bots usan la misma evolución temporal, con sus entornos de colisión explícitos.

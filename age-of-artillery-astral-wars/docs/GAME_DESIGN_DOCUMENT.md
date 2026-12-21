@@ -60,3 +60,7 @@ Pendiente. Se definieron los canales (música, efectos, voces, interfaz, ambient
 - Sin ventajas competitivas compradas.
 - Sin recursos de franquicias externas.
 - El prototipo no finge funciones: el estado real está en [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
+## Referencia funcional pública
+
+La [ficha oficial de GunboundM](https://play.google.com/store/apps/details?id=com.DargomStudio.GunboundM.Global) describe combate por turnos, diferentes tanques, nubes y tótems. Se usa como referencia de variedad y lectura. No se atribuyen a ese título las cifras de rapidez, viento, daño, demora o progresión de Astral Wars: son reglas propias de este juego.

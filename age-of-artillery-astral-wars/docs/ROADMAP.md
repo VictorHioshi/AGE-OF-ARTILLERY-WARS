@@ -58,3 +58,7 @@ El armazón de servidor está en `server/` y la guía en [MULTIPLAYER_GUIDE.md](
 3. Editores internos para acelerar contenido.
 4. Servidor autoritativo y salas 1v1.
 5. Assets finales y Android.
+
+## Orden de cierre de Astral Awakening
+
+Primero validar el duelo local con los tres Mobiles prioritarios y un mapa; después integrar el arte original, medir en Android real y afinar lectura/balance. El servidor, matchmaking, clanes y raides no son parte del criterio de aceptación del primer corte.

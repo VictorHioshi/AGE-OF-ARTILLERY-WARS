@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PROJECTILES, getProjectile } from '../../game/data/projectiles';
-import { simulateShot } from '../../game/ballistics/engine';
+import { simulateShot, MOBILE_RADIUS } from '../../game/ballistics/engine';
 import type { Vec2 } from '../../game/types';
 
-const PROJECTILE_IDS = ['standard', 'heavy', 'light', 'explosive', 'bounce', 'gravity', 'plasma'];
+const PROJECTILE_IDS = ['standard', 'heavy', 'light', 'explosive', 'bounce', 'gravity', 'plasma', 'piercing', 'cluster', 'mine'];
 const ANGLES = [15, 30, 45, 60, 75];
 const POWERS = [40, 60, 80, 100];
 
 export default function Lab() {
   const [angle, setAngle] = useState(45);
+  const [facing, setFacing] = useState<1 | -1>(1);
+  const originX = facing === 1 ? 160 : 1760;
   const [power, setPower] = useState(70);
   const [windStrength, setWindStrength] = useState(8);
   const [windDir, setWindDir] = useState(0);
@@ -16,6 +18,7 @@ export default function Lab() {
   const [sens, setSens] = useState(1);
   const [distance, setDistance] = useState(1400);
   const [height, setHeight] = useState(760);
+  const targetX = facing === 1 ? distance : 1920 - distance;
   const [pid, setPid] = useState('standard');
   const [reference, setReference] = useState<{ points: Vec2[]; impact: Vec2 | null } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -29,28 +32,30 @@ export default function Lab() {
   const result = useMemo(() => {
     const cfg = { ...getProjectile(pid), windSensitivity: getProjectile(pid).windSensitivity * sens };
     return simulateShot({
-      x: 160, y: groundY - 40, angle, power, facing: 1, config: cfg,
+      x: originX, y: groundY - 40, angle, power, facing, config: cfg,
       wind: { strength: windStrength, dir: windDir, gust: 1 },
       gravity, solid, collect: true, maxSteps: 2200,
+      mobileAt: (x, y, radius) => Math.hypot(x-targetX,y-height) <= MOBILE_RADIUS+radius
+        ? { id: 'laboratorio', x: targetX, y: height } : null,
     });
-  }, [angle, power, windStrength, windDir, gravity, sens, pid]);
+  }, [angle, power, windStrength, windDir, gravity, sens, pid, originX, facing, targetX, height]);
 
   const table = useMemo(() => {
     const cfg = { ...getProjectile(pid), windSensitivity: getProjectile(pid).windSensitivity * sens };
-    const rows: Array<{ angle: number; cells: Array<{ power: number; distance: number }> }> = [];
+    const rows: Array<{ angle: number; cells: Array<{ power: number; distance: number | null }> }> = [];
     for (const a of ANGLES) {
       const cells = POWERS.map((p) => {
         const r = simulateShot({
-          x: 160, y: groundY - 40, angle: a, power: p, facing: 1, config: cfg,
+          x: originX, y: groundY - 40, angle: a, power: p, facing, config: cfg,
           wind: { strength: windStrength, dir: windDir, gust: 1 },
           gravity, solid, collect: false, maxSteps: 1500,
         });
-        return { power: p, distance: r.distance };
+        return { power: p, distance: r.impact ? Math.abs(r.impact.x-originX) : null };
       });
       rows.push({ angle: a, cells });
     }
     return rows;
-  }, [windStrength, windDir, gravity, sens, pid]);
+  }, [windStrength, windDir, gravity, sens, pid, originX, facing]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -111,7 +116,7 @@ export default function Lab() {
     ctx.stroke();
 
     // Objetivo
-    const target = toScreen(distance, height);
+    const target = toScreen(targetX, height);
     ctx.strokeStyle = '#ffd166';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -135,7 +140,7 @@ export default function Lab() {
     }
 
     // Ápice
-    const apex = toScreen(160 + (result.distance / 2), result.apexY);
+    const apex = toScreen(originX + facing * (result.distance / 2), result.apexY);
     ctx.strokeStyle = 'rgba(255,209,102,0.5)';
     ctx.setLineDash([3, 5]);
     ctx.beginPath();
@@ -144,7 +149,7 @@ export default function Lab() {
     ctx.setLineDash([]);
 
     // Origen
-    const origin = toScreen(160, groundY - 40);
+    const origin = toScreen(originX, groundY - 40);
     ctx.fillStyle = '#69db7c';
     ctx.beginPath(); ctx.arc(origin.x, origin.y, 6, 0, Math.PI * 2); ctx.fill();
 
@@ -152,7 +157,7 @@ export default function Lab() {
     ctx.fillStyle = '#f8f5ec';
     ctx.font = `${10 * scale + 8}px Arial`;
     ctx.fillText(`Ángulo ${angle}° · Potencia ${power} · Viento ${windStrength} / ${windDir}°`, 16, 26);
-  }, [result, reference, angle, power, windStrength, windDir, distance, height]);
+  }, [result, reference, angle, power, windStrength, windDir, targetX, height, facing, originX]);
 
   const saveReference = () => {
     setReference({ points: result.points, impact: result.impact });
@@ -168,13 +173,13 @@ export default function Lab() {
         <div className="lab-canvas-head">
           <h2>Laboratorio balístico</h2>
           <p className="muted">
-            La trayectoria prevista y la real coinciden: ambas se calculan con el mismo motor determinista.
+            Entrena con el mismo motor del combate, sobre suelo plano. El blanco del laboratorio sí detiene los proyectiles.
             Guarda una referencia para comparar ajustes.
           </p>
         </div>
         <canvas ref={canvasRef} width={960} height={540} className="lab-canvas" />
         <div className="lab-stats">
-          <div><span>Alcance</span><strong>{Math.round(result.distance)} px</strong></div>
+          <div><span>Alcance</span><strong>{result.impact ? `${Math.round(Math.abs(result.impact.x-originX))} px` : 'fuera'}</strong></div>
           <div><span>Altura máx.</span><strong>{Math.round(800 - result.apexY)} px</strong></div>
           <div><span>Tiempo de vuelo</span><strong>{result.flightTime.toFixed(2)} s</strong></div>
           <div><span>Impacto</span><strong>{result.impact ? `${Math.round(result.impact.x)}, ${Math.round(result.impact.y)}` : 'fuera'}</strong></div>
@@ -191,6 +196,11 @@ export default function Lab() {
 
       <section className="panel lab-controls">
         <h3>Parámetros</h3>
+        <label>Orientación
+          <select value={facing} onChange={(e) => setFacing(e.target.value === '-1' ? -1 : 1)}>
+            <option value="1">Derecha</option><option value="-1">Izquierda (tiro invertido)</option>
+          </select>
+        </label>
         <label>Ángulo: {angle}°
           <input type="range" min="0" max="90" value={angle} onChange={(e) => setAngle(Number(e.target.value))} />
         </label>
@@ -236,7 +246,7 @@ export default function Lab() {
             {table.map((row) => (
               <tr key={row.angle}>
                 <td>{row.angle}°</td>
-                {row.cells.map((c) => <td key={c.power}>{Math.round(c.distance)}</td>)}
+                {row.cells.map((c) => <td key={c.power}>{c.distance === null ? '—' : Math.round(c.distance)}</td>)}
               </tr>
             ))}
           </tbody>

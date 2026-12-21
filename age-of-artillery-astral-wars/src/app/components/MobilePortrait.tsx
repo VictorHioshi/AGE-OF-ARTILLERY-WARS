@@ -1,3 +1,5 @@
+import { assetUrl, assets } from '../../game/assets/registry';
+import { useState } from 'react';
 import type { MobileConfig } from '../../game/types';
 
 interface Props {
@@ -11,7 +13,11 @@ function hexToCss(c: number): string {
 
 // Ilustración vectorial provisional de los mobiles (placeholder declarado).
 export default function MobilePortrait({ mobile, size = 260 }: Props) {
+  const [failedFile,setFailedFile] = useState<string | null>(null);
   const uid = mobile.id;
+  const portrait = assets.mobiles[uid]?.portrait;
+  if (portrait && portrait !== failedFile) return <img className="mobile-portrait" src={assetUrl(portrait)}
+    width={size} height={size*0.75} alt={mobile.name} decoding="async" onError={() => setFailedFile(portrait)} />;
   const p = hexToCss(mobile.colors.primary);
   const s = hexToCss(mobile.colors.secondary);
   const g = hexToCss(mobile.colors.glow);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import Phaser from 'phaser';
 import { BattleScene } from '../../game/scene';
 import { BattleSim } from '../../game/combat/battle';
@@ -119,6 +120,9 @@ export default function BattleScreen() {
   const gameRef = useRef<Phaser.Game | null>(null);
   const grantedRef = useRef(false);
   const selectedShotRef = useRef<ShotKey>('s1');
+  const firePointer = useRef<number | null>(null);
+  const movePointer = useRef<number | null>(null);
+  const keyboardCharge = useRef(false);
   const [selectedShot, setSelectedShot] = useState<ShotKey>('s1');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
@@ -137,6 +141,10 @@ export default function BattleScreen() {
 
   useEffect(() => {
     grantedRef.current = false;
+    firePointer.current = null;
+    movePointer.current = null;
+    keyboardCharge.current = false;
+    setSelectedShot('s1');
   }, [session]);
 
   // Crea la simulación y el juego de Phaser. La escena es la única que llama sim.step().
@@ -245,6 +253,7 @@ export default function BattleScreen() {
   // Controles de teclado.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('button,input,select,textarea,[contenteditable]')) return;
       const sim = bridge.sim;
       if (!sim) return;
       const active = sim.activeMobile();
@@ -258,11 +267,11 @@ export default function BattleScreen() {
         case 'ArrowDown': case 'KeyS': if (canAct) sim.adjustAngle(-1); e.preventDefault(); break;
         case 'KeyQ': if (canAct && active) sim.setPower(active.power - 5); break;
         case 'KeyE': if (canAct && active) sim.setPower(active.power + 5); break;
-        case 'KeyF': sim.setFacing(); break;
+        case 'KeyF': if (canAct && !e.repeat) sim.setFacing(); break;
         case 'Digit1': setSelectedShot('s1'); sim.setPreviewShot('s1'); break;
         case 'Digit2': setSelectedShot('s2'); sim.setPreviewShot('s2'); break;
         case 'Digit3': setSelectedShot('ss'); sim.setPreviewShot('ss'); break;
-        case 'Space': if (!e.repeat && canAct) sim.beginCharge(); e.preventDefault(); break;
+        case 'Space': if (!e.repeat && canAct && firePointer.current === null) keyboardCharge.current = sim.beginCharge(); e.preventDefault(); break;
         case 'Enter': if (canAct) sim.manualEndTurn(); e.preventDefault(); break;
         default: break;
       }
@@ -271,16 +280,30 @@ export default function BattleScreen() {
       const sim = bridge.sim;
       if (!sim) return;
       if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) sim.setMoveDir(0);
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && keyboardCharge.current) {
+        keyboardCharge.current = false;
         sim.release(selectedShotRef.current);
         e.preventDefault();
       }
     };
+    const cancelInputs = () => {
+      keyboardCharge.current = false;
+      firePointer.current = null;
+      movePointer.current = null;
+      bridge.sim?.cancelCharge();
+      bridge.sim?.setMoveDir(0);
+    };
+    const onVisibility = () => { if (document.hidden) cancelInputs(); };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    window.addEventListener('blur', cancelInputs);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      cancelInputs();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', cancelInputs);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [session]);
 
@@ -313,6 +336,29 @@ export default function BattleScreen() {
   const selectShot = (key: ShotKey) => {
     setSelectedShot(key);
     bridge.sim?.setPreviewShot(key);
+  };
+
+  const moveStart = (e: ReactPointerEvent<HTMLButtonElement>, dir: -1 | 1) => {
+    if (e.button !== 0 || !hud?.canAct || movePointer.current !== null) return;
+    movePointer.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    sim?.setMoveDir(dir);
+  };
+  const moveStop = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (movePointer.current !== e.pointerId) return;
+    movePointer.current = null;
+    sim?.setMoveDir(0);
+  };
+  const fireStart = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || firePointer.current !== null || keyboardCharge.current || !sim?.beginCharge()) return;
+    firePointer.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const fireStop = (e: ReactPointerEvent<HTMLButtonElement>, cancel: boolean) => {
+    if (firePointer.current !== e.pointerId) return;
+    firePointer.current = null;
+    if (cancel || !hud?.canAct) sim?.cancelCharge();
+    else sim?.release(selectedShotRef.current);
   };
 
   const itemButtons = (() => {
@@ -385,28 +431,20 @@ export default function BattleScreen() {
 
           <div className="hud-bottom-left panel">
             <div className="control-row">
-              <button className="hold-btn" disabled={!hud.canAct}
-                onPointerDown={() => sim?.setMoveDir(-1)}
-                onPointerUp={() => sim?.setMoveDir(0)}
-                onPointerLeave={() => sim?.setMoveDir(0)}
+              <button className="hold-btn" aria-label="Mover a la izquierda" disabled={!hud.canAct}
+                onPointerDown={(e) => moveStart(e,-1)}
+                onPointerUp={moveStop} onPointerCancel={moveStop} onLostPointerCapture={moveStop}
               >◀</button>
-              <button className="hold-btn" disabled={!hud.canAct}
-                onPointerDown={() => sim?.setMoveDir(1)}
-                onPointerUp={() => sim?.setMoveDir(0)}
-                onPointerLeave={() => sim?.setMoveDir(0)}
+              <button className="hold-btn" aria-label="Mover a la derecha" disabled={!hud.canAct}
+                onPointerDown={(e) => moveStart(e,1)}
+                onPointerUp={moveStop} onPointerCancel={moveStop} onLostPointerCapture={moveStop}
               >▶</button>
               <button className="btn small" disabled={!hud.canAct} onClick={() => sim?.setFacing()}>Girar</button>
             </div>
             <div className="control-row">
-              <button className="hold-btn" disabled={!hud.canAct}
-                onPointerDown={() => sim?.adjustAngle(1)}
-                onPointerUp={() => undefined}
-              >▲</button>
+              <button className="hold-btn" aria-label="Subir el ángulo" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>▲</button>
               <span className="readout">{Math.round(hud.angle)}°</span>
-              <button className="hold-btn" disabled={!hud.canAct}
-                onPointerDown={() => sim?.adjustAngle(-1)}
-                onPointerUp={() => undefined}
-              >▼</button>
+              <button className="hold-btn" aria-label="Bajar el ángulo" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>▼</button>
             </div>
           </div>
 
@@ -456,9 +494,11 @@ export default function BattleScreen() {
               <button
                 className="fire-btn"
                 disabled={!hud.canAct}
-                onPointerDown={() => sim?.beginCharge()}
-                onPointerUp={() => sim?.release(selectedShot)}
-                onPointerCancel={() => sim?.release(selectedShot)}
+                onPointerDown={fireStart}
+                onPointerUp={(e) => fireStop(e,false)}
+                onPointerCancel={(e) => fireStop(e,true)}
+                onLostPointerCapture={(e) => fireStop(e,true)}
+                onClick={(e) => { if (e.detail === 0 && hud.canAct && !keyboardCharge.current) sim?.fire(selectedShotRef.current); }}
               >
                 Disparar
               </button>

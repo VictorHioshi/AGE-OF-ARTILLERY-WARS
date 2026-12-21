@@ -70,3 +70,7 @@ Cada mobile define `[min, max]`. Disparar dentro de la banda añade bono de crí
 ### Evaluación de lecciones
 
 Las lecciones combinan objetivo real, viento fijo y evaluación por impacto: acertar, acertar en zona, alcanzar distancia mínima, disparar en banda de ángulo, destruir terreno, provocar caída, usar objeto o proteger aliado.
+
+## Viento fijo y orientación
+
+En una lección con condiciones bloqueadas el viento no se vuelve a sortear entre turnos y la gravedad específica de la lección llega también a bots y proyectiles. El ángulo es relativo al lado al que mira el Mobile: 90° sigue siendo vertical y 35° se refleja al mirar a la izquierda. La posición donde sale el proyectil se obtiene del mismo anclaje que usa el dibujo.

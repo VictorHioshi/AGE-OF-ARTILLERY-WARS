@@ -1,5 +1,12 @@
 # Changelog
 
+## Astral Awakening 0.1 · revisión jugable
+
+- Corrige ápice, perforación, viento fijo y desplazamiento sin exceder el límite.
+- Unifica el punto de tiro entre dibujo, bots, cálculo y práctica; el laboratorio permite un blanco que detiene el proyectil y una referencia.
+- Cancela la carga táctil cuando se pierde el toque; añade Ultra sin alterar la simulación.
+- Prepara la integración del arte con pivotes y fallback. 45 pruebas y compilación web.
+
 ## v1.0.0 — 2026-12-21
 
 Primera entrega jugable (Fase A completa y armazón de Fase B).

@@ -173,3 +173,60 @@ describe('combate: entrenamiento y academia', () => {
     expect(sim.lessonResult).toBe('success');
   }, 30000);
 });
+
+describe('controles y calibración del corte vertical', () => {
+  it('un contacto cancelado o ajeno al botón no dispara ni consume el turno',()=>{
+    const sim=makeSim();
+    expect(sim.release('s1')).toBe(false);
+    expect(sim.beginCharge()).toBe(true);
+    expect(sim.beginCharge()).toBe(false);
+    advance(sim,0.25);
+    sim.cancelCharge();
+    expect(sim.release('s1')).toBe(false);
+    expect(sim.activeMobile()!.shotsFired).toBe(0);
+    expect(sim.beginCharge()).toBe(true);
+    advance(sim,0.32);
+    expect(sim.release('s1')).toBe(true);
+    expect(sim.release('s1')).toBe(false);
+    expect(sim.activeMobile()!.shotsFired).toBe(1);
+  });
+
+  it('el viento fijo de laboratorio y la gravedad propia de la lección no se sobrescriben',()=>{
+    const wind={strength:21,dir:37,gust:1.25};
+    const one=new BattleSim({
+      seed:22,mapId:'sakura',friendlyFire:'none',mode:'training',turnSeconds:30,
+      fixedWind:wind,players:[{mobileId:'drakonyx',team:0,pilotId:null,isBot:false,spawnIndex:0}],
+    });
+    expect(one.wind).toEqual(wind);
+    one.manualEndTurn();
+    expect(one.wind).toEqual(wind);
+    const lesson={...getLesson('potencia')!,gravity:820};
+    expect(makeSim({lesson}).gravity).toBe(820);
+  });
+
+  it('el mobile consume la distancia recorrida y respeta el límite del turno',()=>{
+    const sim=makeSim();
+    const m=sim.activeMobile()!;
+    const at=m.x;
+    m.moveLeft=0.15;
+    sim.setMoveDir(1);
+    sim.step(1/240);
+    expect(m.x-at).toBeCloseTo(.15,6);
+    expect(m.moveLeft).toBeCloseTo(0,8);
+    sim.step(1/240);
+    expect(m.x-at).toBeCloseTo(.15,6);
+  });
+
+  it('preview y disparo comparten salida, viento y contacto en una arena quieta',()=>{
+    const sim=makeSim({mode:'training'});
+    sim.step(.05);
+    sim.setAngle(35);
+    sim.setPower(76);
+    const preview=sim.getTrajectoryPreview();
+    expect(preview?.impact).not.toBeNull();
+    expect(sim.fire('s1')).toBe(true);
+    for(let i=0;i<320 && sim.lastImpact===null;i++) sim.step(1/60);
+    expect(sim.lastImpact?.x).toBeCloseTo(preview!.impact!.x,1);
+    expect(sim.lastImpact?.y).toBeCloseTo(preview!.impact!.y,1);
+  });
+});

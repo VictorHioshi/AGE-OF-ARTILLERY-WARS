@@ -64,6 +64,7 @@ export function createProjectile(
     steps: 0,
     bouncesLeft: config.bounces,
     pierceLeft: config.pierce,
+    piercedTargets: [],
     stuck: false,
     fuseLeft: config.fuse ?? 0,
     dead: false,
@@ -73,7 +74,7 @@ export function createProjectile(
   };
 }
 
-export function launchVelocity(angleDeg: number, power: number, facing: 1 | -1, config: ProjectileConfig): Vec2 {
+export function launchVelocity(angleDeg: number, power: number, facing: 1 | -1, config: Pick<ProjectileConfig, 'speedScale'>): Vec2 {
   const speed = clamp(power, MIN_POWER, MAX_POWER) * POWER_SPEED * config.speedScale;
   const rad = degToRad(angleDeg);
   return { x: Math.cos(rad) * speed * facing, y: -Math.sin(rad) * speed };
@@ -108,6 +109,7 @@ export function stepProjectile(p: ProjectileRuntime, hooks: WorldHooks): Project
   p.t += FIXED_DT;
   p.steps++;
 
+  const prevVy = p.vy;
   const wind = hooks.windAccel(p.config.windSensitivity);
   let ax = wind.x;
   let ay = wind.y + hooks.gravity() * p.config.gravityScale;
@@ -124,7 +126,6 @@ export function stepProjectile(p: ProjectileRuntime, hooks: WorldHooks): Project
   p.vx *= drag;
   p.vy *= drag;
 
-  const prevVy = p.vy;
   const travel = Math.hypot(p.vx, p.vy) * FIXED_DT;
   const subs = Math.max(1, Math.ceil(travel / SWEEP_STEP));
   const dx = (p.vx * FIXED_DT) / subs;
@@ -142,9 +143,10 @@ export function stepProjectile(p: ProjectileRuntime, hooks: WorldHooks): Project
 
     // Contacto con mobiles (antes que el terreno para golpear cuerpos apoyados).
     const hit = hooks.mobileAt(p.x, p.y, p.config.size / 2);
-    if (hit) {
+    if (hit && !p.piercedTargets.includes(hit.id)) {
       if (p.pierceLeft > 0) {
         p.pierceLeft--;
+        p.piercedTargets.push(hit.id);
         events.push({ type: 'hit', x: p.x, y: p.y, targetId: hit.id });
       } else {
         p.dead = true;
@@ -186,8 +188,9 @@ export function stepProjectile(p: ProjectileRuntime, hooks: WorldHooks): Project
   }
 
   // Apice: momento de máxima altura, útil para proyectiles de racimo.
-  if (!p.dead && p.config.cluster && !p.isCluster) {
-    if (prevVy <= 0 && p.vy > 0) {
+  if (!p.dead && prevVy < 0 && p.vy >= 0) {
+    events.push({ type: 'apex', x: p.x, y: p.y });
+    if (p.config.cluster && !p.isCluster) {
       p.isCluster = true;
       events.push({ type: 'cluster', x: p.x, y: p.y, config: p.config });
     }
@@ -276,6 +279,8 @@ export function simulateShot(spec: ShotSpec): ShotSimulation {
     if (p.dead) break;
   }
 
+  if (collect) points.push({ x: p.x, y: p.y });
+
   if (!impact && endReason === 'timeout') impact = { x: p.x, y: p.y };
 
   return {
@@ -291,10 +296,12 @@ export function simulateShot(spec: ShotSpec): ShotSimulation {
   };
 }
 
-// Distancia horizontal recorrida (útil para tablas de calibración).
+// Quick in-game, ideal flat same-height approximation; no terrain or drag.
 export function horizontalRange(angle: number, power: number, gravity: number, wind: WindState, sensitivity = 1): number {
-  const v = power * POWER_SPEED;
-  const rad = degToRad(angle);
-  // Solución aproximada sin resistencia para referencia rápida.
-  return (v * v * Math.sin(2 * rad)) / gravity;
+  const v = launchVelocity(angle, power, 1, { speedScale: 1 });
+  const windForce = windAccel(wind, sensitivity);
+  const vertical = gravity + windForce.y;
+  if (vertical <= 0 || v.y >= 0) return 0;
+  const t = -2 * v.y / vertical;
+  return v.x * t + windForce.x * t * t / 2;
 }

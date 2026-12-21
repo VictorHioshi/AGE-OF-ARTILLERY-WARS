@@ -1,3 +1,5 @@
+import { assetUrl, assets } from '../../game/assets/registry';
+import { useState } from 'react';
 import type { PilotConfig } from '../../game/types';
 
 interface Props {
@@ -12,7 +14,11 @@ function hexToCss(c: number): string {
 
 // Ilustración vectorial provisional (placeholder declarado) generada por piloto.
 export default function PilotPortrait({ pilot, size = 220, mood = 'idle' }: Props) {
+  const [failedFile,setFailedFile] = useState<string | null>(null);
   const uid = pilot?.id ?? 'unknown';
+  const portrait = assets.pilots[uid]?.portrait;
+  if (portrait && portrait !== failedFile) return <img className="pilot-portrait" src={assetUrl(portrait)}
+    width={size} height={size*1.3} alt={pilot?.name ?? 'Piloto'} decoding="async" onError={() => setFailedFile(portrait)} />;
   const colors = pilot?.colors ?? { hair: 0x4a4a52, eyes: 0x74c0fc, outfit: 0x2c1a4a, accent: 0xffd166 };
   const hair = hexToCss(colors.hair);
   const eyes = hexToCss(colors.eyes);

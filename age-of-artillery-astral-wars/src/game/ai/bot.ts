@@ -25,13 +25,13 @@ function solveShot(
   const enemies = sim.mobiles.filter((o) => o.alive && o.team !== m.team);
   if (!enemies.length) return null;
   const config = effectiveProjectile(m, shot);
-  const muzzle = muzzleOf(m);
   const powers = [30, 45, 60, 70, 80, 90, 100];
   let bestScore = Infinity;
   let bestAngle = 45;
   let bestPower = 70;
 
   for (let angle = m.config.angleMin; angle <= m.config.angleMax; angle += 3) {
+    const muzzle = muzzleOf(m, angle);
     for (const power of powers) {
       const res = simulateShot({
         x: muzzle.x,
@@ -41,8 +41,10 @@ function solveShot(
         facing: m.facing,
         config,
         wind: sim.wind,
-        gravity: sim.map.gravity,
+        gravity: sim.gravity,
         solid: (x, y) => sim.terrain.solidAt(x, y),
+        mobileAt: (x, y, extra) => sim.mobiles.find((o) =>
+          o.alive && o.id !== m.id && dist(o.x,o.y,x,y) <= MOBILE_RADIUS+extra) ?? null,
         collect: false,
         maxSteps: 1500,
       });
@@ -95,6 +97,9 @@ export function runBotTurn(sim: BattleSim): void {
           : null;
     if (id) sim.useItem(id);
   }
+
+  const target = enemies.reduce((a,b) => Math.abs(b.x-m.x) < Math.abs(a.x-m.x) ? b : a);
+  if (Math.abs(target.x-m.x) > 12) m.facing = target.x < m.x ? -1 : 1;
 
   // Selección de disparo.
   let shot: ShotConfig = m.config.shots.s1;

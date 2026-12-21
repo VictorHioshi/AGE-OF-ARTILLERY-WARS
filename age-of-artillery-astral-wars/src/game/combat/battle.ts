@@ -7,7 +7,7 @@ import {
   createProjectile, launchVelocity, stepProjectile, simulateShot, ShotSimulation,
   FIXED_DT, MOBILE_RADIUS, MIN_POWER, MAX_POWER,
 } from '../ballistics/engine';
-import { rollWind } from '../weather/wind';
+import { rollWind, windAccel } from '../weather/wind';
 import { getMap } from '../data/maps';
 import { getMobile } from '../data/mobiles';
 import { getProjectile } from '../data/projectiles';
@@ -41,6 +41,8 @@ interface Fuse {
 export class BattleSim {
   readonly map: MapConfig;
   readonly terrain: Terrain;
+  readonly gravity: number;
+  private readonly fixedWind: WindState | null;
   readonly spawnPoints: Vec2[];
   readonly seed: number;
   readonly rng: Rng;
@@ -70,7 +72,6 @@ export class BattleSim {
   private pendingShots: PendingShot[] = [];
   private fuses: Fuse[] = [];
   private accumulator = 0;
-  private elapsed = 0;
   private charging = false;
   private chargeTime = 0;
   private shotsLeft = 1;
@@ -97,6 +98,9 @@ export class BattleSim {
     this.seed = opts.seed;
     this.rng = makeRng(opts.seed);
     this.map = getMap(opts.mapId);
+    this.gravity = this.lesson?.gravity ?? this.map.gravity;
+    this.fixedWind = opts.fixedWind ? { ...opts.fixedWind } :
+      this.lesson ? { ...this.lesson.wind, gust: 1 } : null;
     const built = buildTerrain(this.map, opts.seed);
     this.terrain = built.terrain;
     this.spawnPoints = built.spawnPoints;
@@ -165,7 +169,7 @@ export class BattleSim {
     }
 
     // Viento inicial.
-    this.wind = opts.fixedWind ? { ...opts.fixedWind, gust: 1 } : rollWind(this.map.windMax, this.rng);
+    this.wind = this.fixedWind ? { ...this.fixedWind } : { strength: 0, dir: 0, gust: 1 };
     this.startTurn();
   }
 
@@ -298,11 +302,12 @@ export class BattleSim {
     m.power = clamp(power, 0, MAX_POWER);
   }
 
-  beginCharge(): void {
+  beginCharge(): boolean {
     const m = this.activeMobile();
-    if (!m || this.phase !== 'aim') return;
+    if (!m || m.isBot || !m.alive || this.phase !== 'aim' || this.charging || this.shotsLeft <= 0) return false;
     this.charging = true;
     this.chargeTime = 0;
+    return true;
   }
 
   cancelCharge(): void {
@@ -314,7 +319,7 @@ export class BattleSim {
   }
 
   release(shotId: 's1' | 's2' | 'ss'): boolean {
-    if (!this.charging) return this.fire(shotId);
+    if (!this.charging) return false;
     this.charging = false;
     this.chargeTime = 0;
     return this.fire(shotId);
@@ -364,24 +369,15 @@ export class BattleSim {
     const config = effectiveProjectile(m, shot);
     const count = shot.count ?? 1;
     const spread = shot.spreadDeg ?? 0;
-    this.spawnBullet(m, angle, power, config, shot.id);
-    if (count > 1) {
-      if (shot.intervalSec) {
-        for (let i = 1; i < count; i++) {
-          this.pendingShots.push({
-            angle: angle + (i - (count - 1) / 2) * spread,
-            power,
-            config,
-            ownerId: m.id,
-            ownerTeam: m.team,
-            shotId: shot.id,
-            left: shot.intervalSec * i,
-          });
-        }
+    for (let i = 0; i < count; i++) {
+      const shotAngle = angle + (i - (count - 1) / 2) * spread;
+      if (i > 0 && shot.intervalSec) {
+        this.pendingShots.push({
+          angle: shotAngle, power, config, ownerId: m.id, ownerTeam: m.team,
+          shotId: shot.id, left: shot.intervalSec * i,
+        });
       } else {
-        for (let i = 1; i < count; i++) {
-          this.spawnBullet(m, angle + (i - (count - 1) / 2) * spread, power, config, shot.id);
-        }
+        this.spawnBullet(m, shotAngle, power, config, shot.id);
       }
     }
     this.shotsLeft--;
@@ -400,7 +396,7 @@ export class BattleSim {
     m: BattleMobile, angle: number, power: number,
     config: ProjectileConfig, shotId: string,
   ): void {
-    const muzzle = muzzleOf(m);
+    const muzzle = muzzleOf(m, angle);
     const vel = launchVelocity(angle, power, m.facing, config);
     this.projectiles.push(
       createProjectile(muzzle.x, muzzle.y, vel.x, vel.y, config, m.id, m.team, shotId),
@@ -435,6 +431,7 @@ export class BattleSim {
         break;
       case 'repair': {
         this.terrain.fillCircle(m.x, m.y + 40, 34);
+        this.emit({ type: 'terrainRepair', x:m.x, y:m.y+40, radius:34 });
         this.settle(m);
         break;
       }
@@ -456,9 +453,8 @@ export class BattleSim {
   // ---------- Ciclo de simulación ----------
 
   step(dt: number): void {
-    if (this.phase === 'over' || this.phase === 'idle') return;
+    if (this.phase === 'over' || this.phase === 'idle' || !Number.isFinite(dt) || dt <= 0) return;
     this.accumulator += Math.min(dt, 0.1);
-    this.elapsed += Math.min(dt, 0.1);
     let guard = 0;
     while (this.accumulator >= FIXED_DT && guard < 24) {
       this.accumulator -= FIXED_DT;
@@ -493,6 +489,7 @@ export class BattleSim {
     this.updateFuses(dt);
     this.updatePendingShots(dt);
     this.updateRespawn(dt);
+    this.checkVictory();
 
     if (this.phase === 'flying') {
       if (this.projectiles.length === 0 && this.fuses.length === 0 && this.pendingShots.length === 0) {
@@ -517,7 +514,7 @@ export class BattleSim {
     const m = this.activeMobile();
     if (!m || this.moveDir === 0 || m.moveLeft <= 0) return;
     const speed = m.config.moveSpeed * slowFactor(m);
-    const moved = this.moveMobile(m, this.moveDir, speed * dt);
+    const moved = this.moveMobile(m, this.moveDir, Math.min(m.moveLeft, speed * dt));
     m.moveLeft = Math.max(0, m.moveLeft - moved);
     if (m.moveLeft <= 0) this.moveDir = 0;
   }
@@ -527,7 +524,9 @@ export class BattleSim {
     const stepPx = 2;
     let guard = 0;
     while (moved < distance && guard++ < 30) {
-      const nx = m.x + dir * stepPx;
+      const step = Math.min(stepPx, distance - moved);
+      const nx = clamp(m.x + dir * step, 20, WORLD_W - 20);
+      if (Math.abs(nx-m.x) < 1e-6) break;
       if (this.terrain.solidAt(nx, m.y + 22)) {
         if (!this.terrain.solidAt(nx, m.y + 14) && !this.terrain.solidAt(nx, m.y - 8)) {
           m.y -= 8;
@@ -535,8 +534,8 @@ export class BattleSim {
           break;
         }
       }
-      m.x = clamp(nx, 20, WORLD_W - 20);
-      moved += stepPx;
+      moved += Math.abs(nx-m.x);
+      m.x = nx;
       this.settle(m);
       if (!this.terrain.hasSupport(m.x, m.y + 22)) break;
     }
@@ -560,7 +559,7 @@ export class BattleSim {
       const supported = this.terrain.hasSupport(m.x, m.y + 22);
       const airborne = !supported || m.vy < -1;
       if (airborne) {
-        m.vy += this.map.gravity * dt;
+        m.vy += this.gravity * dt;
         m.x += m.vx * dt;
         m.y += m.vy * dt;
         if (m.y > WORLD_H + 80) {
@@ -615,12 +614,8 @@ export class BattleSim {
   private makeHooks(excludeId: string | null) {
     return {
       solid: (x: number, y: number) => this.terrain.solidAt(x, y),
-      windAccel: (sensitivity: number) => {
-        const rad = (this.wind.dir * Math.PI) / 180;
-        const s = this.wind.strength * 42 * sensitivity * (this.wind.gust || 1);
-        return { x: Math.cos(rad) * s, y: -Math.sin(rad) * s };
-      },
-      gravity: () => this.map.gravity,
+      windAccel: (sensitivity: number) => windAccel(this.wind, sensitivity),
+      gravity: () => this.gravity,
       mobileAt: (x: number, y: number, extra: number) => this.mobileAt(x, y, extra, excludeId),
     };
   }
@@ -654,7 +649,10 @@ export class BattleSim {
       case 'hit': {
         const target = this.mobileById(ev.targetId);
         if (target) {
-          this.applyDamage(target, p.config.damage * 0.6, {
+          const allied = target.team === p.ownerTeam;
+          if (allied && this.friendlyFire === 'none') break;
+          const multiplier = allied && this.friendlyFire === 'half' ? 0.5 : 1;
+          this.applyDamage(target, p.config.damage * 0.6 * multiplier, {
             element: p.config.element, sourceX: ev.x, sourceY: ev.y,
             team: p.ownerTeam, ownerId: p.ownerId, crit: false,
           });
@@ -730,7 +728,7 @@ export class BattleSim {
       s.left -= dt;
       if (s.left <= 0) {
         const owner = this.mobileById(s.ownerId);
-        const muzzle = owner ? muzzleOf(owner) : { x: s.angle, y: 0 };
+        const muzzle = owner ? muzzleOf(owner, s.angle) : { x: s.angle, y: 0 };
         const vel = launchVelocity(s.angle, s.power, owner?.facing ?? 1, s.config);
         this.projectiles.push(createProjectile(muzzle.x, muzzle.y, vel.x, vel.y, s.config, s.ownerId, s.ownerTeam, s.shotId));
       }
@@ -940,7 +938,6 @@ export class BattleSim {
       this.respawnTarget = { id: m.id, x: m.x, y: m.y };
       this.respawnTimer = 2.5;
     }
-    this.checkVictory();
   }
 
   // ---------- Turnos y delay ----------
@@ -977,8 +974,8 @@ export class BattleSim {
     this.botState = null;
 
     // Viento: cambia entre turnos (fijo en lecciones).
-    if (!this.lesson) {
-      this.prevWind = { ...this.wind };
+    if (!this.fixedWind) {
+      this.prevWind = this.turnIndex > 1 ? { ...this.wind } : null;
       this.wind = rollWind(this.map.windMax, this.rng);
       this.wind.gust = 1;
       this.gustTurn = false;
@@ -1187,7 +1184,7 @@ export class BattleSim {
       facing: m.facing,
       config,
       wind: this.wind,
-      gravity: this.map.gravity,
+      gravity: this.gravity,
       solid: (x, y) => this.terrain.solidAt(x, y),
       mobileAt: (x, y, extra) => this.mobileAt(x, y, extra, m.id),
       collect: true,

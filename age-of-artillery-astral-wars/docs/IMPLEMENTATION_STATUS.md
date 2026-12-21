@@ -39,3 +39,7 @@ Leyenda: **Implementado y probado** · **Implementado sin verificar** · **Parci
 - Los bots no leen el resultado ni teletransportan proyectiles: usan `simulateShot` con el mismo motor.
 - El arte es vectorial provisional y está identificado como tal.
 - El gacha es local y no procesa pagos; los resultados definitivos deberán validarse en servidor.
+
+## Revisión 0.1
+
+Este apartado actualiza la matriz original. Los cambios de este corte están descritos en [PROJECT_STATUS.md](PROJECT_STATUS.md). Se ejecutaron 45 pruebas; el Android físico, el arte final, el balance de plantel y el multijugador continúan sin validar.

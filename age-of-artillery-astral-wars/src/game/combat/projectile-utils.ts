@@ -1,7 +1,16 @@
 import type { BattleMobile, ProjectileConfig, ShotConfig } from '../types';
 
-export function muzzleOf(m: BattleMobile): { x: number; y: number } {
-  return { x: m.x + m.facing * 30, y: m.y - 10 };
+export function weaponMount(m: BattleMobile) {
+  return m.config.weaponMount ?? { x: 10, y: -10, length: 20 };
+}
+
+export function muzzleOf(m: BattleMobile, angle = m.angle, facing = m.facing): { x: number; y: number } {
+  const socket = weaponMount(m);
+  const rad = angle * Math.PI / 180;
+  return {
+    x: m.x + (socket.x + Math.cos(rad) * socket.length) * facing,
+    y: m.y + socket.y - Math.sin(rad) * socket.length,
+  };
 }
 
 // El proyectil efectivo combina la sensibilidad base con la afinidad del mobile

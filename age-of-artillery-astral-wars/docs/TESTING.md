@@ -3,12 +3,12 @@
 ## Comandos
 
 ```bash
-npm test          # vitest, 34 pruebas automatizadas
+npm test          # vitest, 45 pruebas automatizadas
 npm run build     # comprobación de tipos + build de producción
 npm run calibrate # regenera tablas de calibración con el motor
 ```
 
-## Pruebas automatizadas (34)
+## Cobertura de la base auditada (34 de las 45 actuales)
 
 ### Motor balístico (9)
 
@@ -87,3 +87,9 @@ npm run calibrate # regenera tablas de calibración con el motor
 6. Gacha: invocar ×10 con gemas suficientes y revisar pity.
 7. Ajustes: cambiar calidad y ayuda de trayectoria.
 8. Recargar la página y comprobar persistencia.
+
+## Nuevas regresiones del corte 0.1
+
+Se ejecutaron 45 pruebas y compiló TypeScript/Vite. Los casos nuevos verifican ápice y racimo, impacto final en la curva, espejo y tiro vertical, una única colisión por objetivo perforado, cancelar toque sin gastar munición, viento y gravedad controlados, límite de movimiento parcial, coincidencia de origen previsto/real y rechazo de manifiestos de arte no válidos. Esta cifra no certifica Android físico.
+
+La compilación estática se probó en Chromium: guardar una trayectoria y cambiar la orientación en el laboratorio, turno del jugador y respuesta del bot en 1v1, inicio de una lección y disparo táctil en pantalla de 844×390. Una cancelación táctil conservó el contador en cero; un toque completo lo subió a uno. No se usó un Android físico.

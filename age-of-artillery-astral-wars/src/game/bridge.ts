@@ -1,6 +1,6 @@
 import type { BattleSim } from './combat/battle';
 
-export type QualityLevel = 'low' | 'medium' | 'high';
+export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
 // Punto de encuentro entre la simulación, la escena de Phaser y la interfaz.
 export const bridge = {

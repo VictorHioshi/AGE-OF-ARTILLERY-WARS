@@ -88,3 +88,39 @@ describe('motor balístico', () => {
     expect(res.bounces).toBeGreaterThan(0);
   });
 });
+
+describe('regresiones de Astral Awakening', () => {
+  it('el racimo se abre una sola vez en el ápice de un arco ascendente', () => {
+    const res = shot(52, 78, noWind, 'cluster');
+    const events = res.events.filter(e=>e.type==='cluster');
+    expect(events).toHaveLength(1);
+    expect(events[0].y).toBeCloseTo(res.apexY, 0);
+    expect(res.events.findIndex(e=>e.type==='cluster')).toBeLessThan(res.events.findIndex(e=>e.type==='explosion'));
+  });
+
+  it('la perforación solo gasta un contacto por cuerpo atravesado', () => {
+    const res = simulateShot({
+      x: 230, y: 600, angle:0, power:90, facing:1, config:PROJECTILES.piercing,
+      wind:noWind, gravity:0, collect:false, solid:x=>x>=750,
+      mobileAt:(x)=>{
+        const hit=[{id:'primero',x:400,y:600},{id:'segundo',x:550,y:600}].find(m=>Math.abs(m.x-x)<25);
+        return hit??null;
+      }
+    });
+    expect(res.events.flatMap(e=>e.type==='hit'?[e.targetId]:[])).toEqual(['primero','segundo']);
+    expect(res.impact?.x).toBeGreaterThanOrEqual(750);
+  });
+  it('admite un tiro vertical y simétrico al invertir la orientación',()=>{
+    const vertical=launchVelocity(90,80,1,PROJECTILES.standard);
+    const right=launchVelocity(39,69,1,PROJECTILES.standard);
+    const left=launchVelocity(39,69,-1,PROJECTILES.standard);
+    expect(vertical.x).toBeCloseTo(0,8);
+    expect([left.x,left.y]).toEqual([-right.x,right.y]);
+  });
+  it('conserva el punto de contacto al final de la trayectoria de práctica',()=>{
+    const preview=simulateShot({x:230,y:760,angle:44,power:69,facing:1,wind:noWind,gravity:1150,
+      config:PROJECTILES.standard,solid:flatSolid});
+    expect(preview.impact).not.toBeNull();
+    expect(preview.points[preview.points.length-1]).toEqual(preview.impact);
+  });
+});

@@ -5,11 +5,15 @@ import { paintTerrainAll, paintTerrainRegion, WORLD_H, WORLD_W } from './terrain
 import { bridge } from './bridge';
 import { pushBattleMessage } from '../app/bus';
 import { degToRad } from './math';
+import { assetUrl, assets, type ClipName } from './assets/registry';
+import { weaponMount } from './combat/projectile-utils';
 
 interface MobileView {
   container: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Graphics;
   cannon: Phaser.GameObjects.Graphics;
+  art: Phaser.GameObjects.Sprite | null;
+  actionUntil: number;
   bar: Phaser.GameObjects.Graphics;
   label: Phaser.GameObjects.Text;
   lastHp: number;
@@ -66,6 +70,21 @@ export class BattleScene extends Phaser.Scene {
     super({ key: 'battle' });
   }
 
+  preload(): void {
+    const sim = bridge.sim;
+    if (!sim) return;
+    const ids = new Set(sim.mobiles.map(m => m.config.id));
+    for (const id of ids) {
+      const sheet = assets.mobiles[id]?.sheet;
+      if (!sheet) continue;
+      this.load.spritesheet(`mobile-art-${id}`,assetUrl(sheet.file),{
+        frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight, endFrame: sheet.frameCount-1,
+      });
+    }
+    const backdrop = assets.maps[sim.map.id];
+    if (backdrop) this.load.image('astral-backdrop',assetUrl(backdrop.background));
+  }
+
   create(): void {
     const sim = bridge.sim;
     if (!sim) return;
@@ -105,12 +124,18 @@ export class BattleScene extends Phaser.Scene {
   private qualityCount(): number {
     if (bridge.quality === 'low') return 12;
     if (bridge.quality === 'medium') return 24;
+    if (bridge.quality === 'ultra') return 56;
     return 40;
   }
 
   private drawBackdrop(): void {
     if (!this.sim) return;
     const p = this.sim.map.palette;
+    if (this.textures.exists('astral-backdrop')) {
+      const bg = this.add.image(WORLD_W/2,WORLD_H/2,'astral-backdrop').setDepth(0);
+      bg.setScale(Math.max(WORLD_W/bg.width,WORLD_H/bg.height));
+      return;
+    }
     const sky = this.add.graphics().setDepth(0);
     sky.fillGradientStyle(p.sky1, p.sky1, p.sky2, p.sky2, 1);
     sky.fillRect(0, 0, WORLD_W, WORLD_H);
@@ -147,9 +172,35 @@ export class BattleScene extends Phaser.Scene {
     const container = this.add.container(m.x, m.y).setDepth(10);
     const body = this.add.graphics();
     const cannon = this.add.graphics();
-    this.drawBody(body, m);
-    cannon.setPosition(0, -6);
-    container.add([body, cannon]);
+    const sheet = assets.mobiles[m.config.id]?.sheet;
+    const artKey = `mobile-art-${m.config.id}`;
+    let art: Phaser.GameObjects.Sprite | null = null;
+    if (sheet && this.textures.exists(artKey)) {
+      art = this.add.sprite(0,22,artKey).setOrigin(sheet.pivotX,sheet.pivotY).setScale(sheet.worldHeight/sheet.frameHeight);
+      for (const [name,clip] of Object.entries(sheet.clips)) {
+        if (!clip) continue;
+        const key = `${artKey}-${name}`;
+        if (!this.anims.exists(key)) {
+          const frames = this.anims.generateFrameNumbers(artKey,{start:clip.start,end:clip.end});
+          if (frames.length === clip.end-clip.start+1) this.anims.create({key,frames,frameRate:clip.fps,repeat:clip.loop ? -1 : 0});
+        }
+      }
+      if (!this.anims.exists(`${artKey}-idle`)) { art.destroy(); art = null; }
+    }
+    if (art) art.play(`${artKey}-idle`);
+    else this.drawBody(body, m);
+    const mount = weaponMount(m);
+    // A simple aiming indicator until Hioshi supplies the final weapon layers.
+    cannon.setPosition(mount.x,mount.y);
+    cannon.lineStyle(5,m.config.colors.secondary,0.9);
+    cannon.lineBetween(-4,0,mount.length,0);
+    cannon.lineStyle(2,m.config.colors.glow,0.95);
+    cannon.lineBetween(1,0,mount.length,0);
+    cannon.fillStyle(m.config.colors.glow,1);
+    cannon.fillCircle(mount.length,0,2.6);
+    container.add([body]);
+    if (art) container.add(art);
+    container.add(cannon);
     container.setScale(m.facing, 1);
 
     const bar = this.add.graphics().setDepth(12);
@@ -162,7 +213,7 @@ export class BattleScene extends Phaser.Scene {
     }).setOrigin(0.5, 1).setDepth(12);
 
     this.views.set(m.id, {
-      container, body, cannon, bar, label,
+      container, body, cannon, art, actionUntil: 0, bar, label,
       lastHp: -1, lastShield: -1, lastAlive: true,
     });
   }
@@ -312,7 +363,11 @@ export class BattleScene extends Phaser.Scene {
       v.container.setPosition(m.x, m.y);
       v.container.setScale(m.facing, 1);
       const rad = degToRad(m.angle);
-      v.cannon.setRotation(m.facing === 1 ? -rad : Math.PI + rad);
+      v.cannon.setRotation(-rad); // left is already mirrored by its container
+      if (v.art && this.elapsed >= v.actionUntil) {
+        const clip: ClipName = !m.onGround ? 'fall' : m === active && sim.phase === 'aim' ? 'aim' : 'idle';
+        this.playArt(m.id,clip,false);
+      }
       v.label.setPosition(m.x, m.y - 52);
       if (m.hp !== v.lastHp || m.shield !== v.lastShield || v.lastAlive !== m.alive) {
         v.lastHp = m.hp;
@@ -402,6 +457,22 @@ export class BattleScene extends Phaser.Scene {
     this.previewG.strokeCircle(last.x, last.y, 6);
   }
 
+  private playArt(id: string, clip: ClipName, oneShot: boolean): void {
+    const v = this.views.get(id);
+    if (!v?.art) return;
+    const mobile = this.sim?.mobileById(id);
+    if (!mobile) return;
+    const prefix = `mobile-art-${mobile.config.id}`;
+    const key = this.anims.exists(`${prefix}-${clip}`) ? `${prefix}-${clip}` : `${prefix}-idle`;
+    if (oneShot && key !== `${prefix}-idle`) {
+      const spec = assets.mobiles[mobile.config.id]?.sheet?.clips[clip];
+      v.actionUntil = this.elapsed + (spec ? (spec.end-spec.start+1)/spec.fps : 0.35);
+      v.art.play(key);
+    } else if (v.art.anims.currentAnim?.key !== key || !v.art.anims.isPlaying && key === `${prefix}-idle`) {
+      v.art.play(key);
+    }
+  }
+
   private handleEvent(ev: BattleEvent): void {
     const sim = this.sim;
     if (!sim) return;
@@ -422,6 +493,15 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
       }
+      case 'terrainRepair': {
+        if (this.terrainTex) {
+          const pad=ev.radius+12;
+          paintTerrainRegion(this.terrainTex.context, sim.terrain, sim.map.palette, ev.x-pad, ev.y-pad, pad*2, pad*2);
+          this.terrainTex.refresh();
+        }
+        this.spawnRing(ev.x, ev.y, ev.radius, 0x74c0fc);
+        break;
+      }
       case 'pierce': {
         if (this.terrainTex) {
           paintTerrainRegion(this.terrainTex.context, sim.terrain, sim.map.palette, ev.x - 16, ev.y - 16, 32, 32);
@@ -434,6 +514,7 @@ export class BattleScene extends Phaser.Scene {
         this.spawnRing(ev.x, ev.y, 22, 0xa5d8ff);
         break;
       case 'hit': {
+        this.playArt(ev.targetId,ev.crit ? 'critical' : 'hurt',true);
         const target = sim.mobileById(ev.targetId);
         if (target) this.floatText(target.x, target.y - 30, `-${ev.damage}`, ev.crit ? '#ffd166' : '#ffffff', ev.crit ? 26 : 18);
         if (ev.absorbed > 0) this.floatText(target?.x ?? 0, (target?.y ?? 0) - 10, `-${ev.absorbed}`, '#74c0fc', 14);
@@ -457,7 +538,16 @@ export class BattleScene extends Phaser.Scene {
         this.cameras.main.shake(220, 0.006);
         break;
       }
+      case 'shot': {
+        const shooter = sim.mobileById(ev.mobileId);
+        if (shooter) {
+          const shots = shooter.config.shots;
+          if (ev.shotId !== shots.ss.id) this.playArt(ev.mobileId,ev.shotId === shots.s2.id ? 'shot2' : 'shot1',true);
+        }
+        break;
+      }
       case 'ss': {
+        this.playArt(ev.mobileId,'ss',true);
         this.cameras.main.flash(260, 255, 240, 200);
         this.cameras.main.shake(200, 0.005);
         break;
@@ -476,7 +566,7 @@ export class BattleScene extends Phaser.Scene {
 
   private spawnExplosionFx(x: number, y: number, radius: number, vfx: VfxKind): void {
     const palette = VFX_COLORS[vfx] ?? VFX_COLORS.none;
-    const n = Math.round((bridge.quality === 'low' ? 8 : bridge.quality === 'medium' ? 14 : 22));
+    const n = bridge.quality === 'low' ? 8 : bridge.quality === 'medium' ? 14 : bridge.quality === 'ultra' ? 30 : 22;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 80 + Math.random() * 240;

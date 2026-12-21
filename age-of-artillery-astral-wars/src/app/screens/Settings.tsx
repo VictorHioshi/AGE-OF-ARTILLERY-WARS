@@ -5,6 +5,7 @@ const QUALITY: Array<{ id: SettingsState['quality']; label: string; desc: string
   { id: 'low', label: 'Baja', desc: 'Menos partículas y efectos' },
   { id: 'medium', label: 'Media', desc: 'Equilibrio' },
   { id: 'high', label: 'Alta', desc: 'Más partículas y estelas' },
+  { id: 'ultra', label: 'Ultra', desc: 'Mayor densidad visual; misma simulación' },
 ];
 
 export default function Settings() {

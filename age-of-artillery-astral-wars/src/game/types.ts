@@ -86,6 +86,7 @@ export interface MobileConfig {
   shieldMax: number;
   moveSpeed: number;
   moveRange: number;
+  weaponMount?: { x: number; y: number; length: number };
   angleMin: number;
   angleMax: number;
   trueAngle: [number, number];
@@ -201,6 +202,7 @@ export interface ProjectileRuntime {
   steps: number;
   bouncesLeft: number;
   pierceLeft: number;
+  piercedTargets: string[];
   stuck: boolean;
   fuseLeft: number;
   dead: boolean;
@@ -260,6 +262,7 @@ export type BattleEvent =
   | { type: 'hit'; targetId: string; damage: number; crit: boolean; absorbed: number }
   | { type: 'bounce'; x: number; y: number }
   | { type: 'pierce'; x: number; y: number }
+  | { type: 'terrainRepair'; x: number; y: number; radius: number }
   | { type: 'status'; targetId: string; kind: StatusKind }
   | { type: 'heal'; targetId: string; amount: number }
   | { type: 'shield'; targetId: string; amount: number }

@@ -15,7 +15,7 @@ export type Screen =
 export type BattleMode = 'training' | '1v1' | '2v2';
 
 export interface SettingsState {
-  quality: 'low' | 'medium' | 'high';
+  quality: 'low' | 'medium' | 'high' | 'ultra';
   trajectoryHelp: boolean;
 }
 
