@@ -69,6 +69,8 @@ export class BattleSim {
   lessonShots = 0;
   lessonResult: 'success' | 'fail' | null = null;
   lastImpact: Vec2 | null = null;
+  lastPlayerLanding: Vec2 | null = null;
+  private practiceWind: WindState | null = null;
   lastShotAngle: number | null = null;
   lastShotOrigin: Vec2 | null = null;
 
@@ -368,7 +370,10 @@ export class BattleSim {
     const power = clamp(m.power, MIN_POWER, MAX_POWER);
     m.prevAngle = angle;
     m.prevPower = power;
-    if (!m.isBot) this.lastPlayerBonus = null;
+    if (!m.isBot) {
+      this.lastPlayerBonus = null;
+      this.lastPlayerLanding = null;
+    }
     this.lastShotAngle = angle;
     this.lastShotOrigin = muzzleOf(m);
     const config = effectiveProjectile(m, shot);
@@ -853,6 +858,7 @@ export class BattleSim {
 
   private explode(x: number, y: number, config: ProjectileConfig, ownerId: string, ownerTeam: number,directTargetId?: string): void {
     const owner = this.mobileById(ownerId);
+    if (owner && !owner.isBot && !this.lastPlayerLanding) this.lastPlayerLanding = {x,y};
     if (config.carveRadius > 0) {
       const removed = this.terrain.carveCircle(x, y, config.carveRadius);
       this.lessonCarved += removed;
@@ -995,7 +1001,9 @@ export class BattleSim {
     this.botState = null;
 
     // Viento: cambia entre turnos (fijo en lecciones).
-    if (!this.fixedWind) {
+    if (this.practiceWind) {
+      this.wind = { ...this.practiceWind };
+    } else if (!this.fixedWind) {
       this.prevWind = this.turnIndex > 1 ? { ...this.wind } : null;
       this.wind = rollWind(this.map.windMax, this.rng);
       this.wind.gust = 1;
@@ -1191,9 +1199,21 @@ export class BattleSim {
 
   // ---------- Vista previa ----------
 
-  getTrajectoryPreview(mode: 'practice' | 'noWind' = 'practice'): ShotSimulation | null {
+  setPracticeWind(strength: number, dir: number): boolean {
+    if (this.mode !== 'training' || this.phase !== 'aim' || this.charging ||
+        !Number.isFinite(strength) || !Number.isFinite(dir)) return false;
+    this.prevWind = { ...this.wind };
+    this.practiceWind = {strength:clamp(Math.round(strength),0,this.map.windMax),dir:((dir%360)+360)%360,gust:1};
+    this.wind = { ...this.practiceWind };
+    return true;
+  }
+
+  get previewShot(): 's1' | 's2' | 'ss' { return this.previewShotId; }
+
+  getTrajectoryPreview(mode: 'practice' | 'noWind' | 'compare' = 'practice', practiceWind?: WindState): ShotSimulation | null {
     const m = this.activeMobile();
-    if (!m || m.isBot || !m.alive || this.phase !== 'aim' || (mode === 'practice' && !this.previewEnabled)) return null;
+    if (!m || m.isBot || !m.alive || this.phase !== 'aim' ||
+        (mode === 'practice' && !this.previewEnabled) || (mode === 'compare' && this.mode !== 'training')) return null;
     const shot = m.config.shots[this.previewShotId];
     const config = effectiveProjectile(m, shot);
     const muzzle = muzzleOf(m);
@@ -1204,7 +1224,7 @@ export class BattleSim {
       power: clamp(m.power, MIN_POWER, MAX_POWER),
       facing: m.facing,
       config,
-      wind: mode === 'noWind' ? { strength: 0, dir: 0, gust: 1 } : this.wind,
+      wind: mode === 'noWind' ? { strength: 0, dir: 0, gust: 1 } : (mode === 'compare' && practiceWind ? practiceWind : this.wind),
       field: this.field,
       gravity: this.gravity,
       solid: (x, y) => this.terrain.solidAt(x, y),

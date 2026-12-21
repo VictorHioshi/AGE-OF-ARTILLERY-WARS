@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BattleSim } from './battle';
 import { dragShotAim, shotHandle, touchAimAt } from './aim-input';
-import { simulateShot } from '../ballistics/engine';
+import { AIM_CELL, formatShift, landingShift } from './aim-grid';
+import { MOBILE_RADIUS, simulateShot } from '../ballistics/engine';
 import { getLesson } from '../data/lessons';
 import { effectiveProjectile, muzzleOf } from './projectile-utils';
 
@@ -347,5 +348,38 @@ describe('reglas de duelo de las nuevas arenas', () => {
     for(let i=0;i<20;i++)sim.step(1/240);
     expect(sim.lastPlayerBonus).toEqual({label:'Súper tiro',percent:15});
     expect(sim.drainEvents().some(e=>e.type==='shotBonus'&&e.label==='Súper tiro')).toBe(true);
+  });
+});
+
+describe('regla del campo y calibración de viento', () => {
+  it('mide en diámetros de Mobile y separa cero, izquierda y derecha', () => {
+    expect(AIM_CELL).toBe(MOBILE_RADIUS*2);
+    const sim = makeSim({mode:'training'});
+    const a = sim.getTrajectoryPreview('noWind')!;
+    const mark = {...a,endReason:'explosion' as const,impact:{x:600,y:600}};
+    expect(landingShift(mark,mark)).toBe(0);
+    expect(landingShift(mark,{...mark,impact:{x:600+2*AIM_CELL,y:580}})).toBe(2);
+    expect(landingShift(mark,{...mark,impact:{x:600-AIM_CELL,y:620}})).toBe(-1);
+    expect(formatShift(-1)).toBe('1 casilla ←');
+    expect(landingShift(mark,{...mark,endReason:'out'})).toBeNull();
+  });
+  it('compara con la física real, conserva el viento elegido y no dispara al medir', () => {
+    const sim = makeSim({mode:'training'});
+    sim.setAngle(35);
+    sim.setPower(60);
+    const base = sim.getTrajectoryPreview('noWind');
+    sim.previewEnabled = false;
+    expect(sim.setPracticeWind(4,0)).toBe(true);
+    const blown = sim.getTrajectoryPreview('compare');
+    expect(blown?.points).not.toEqual(base?.points);
+    expect(sim.getTrajectoryPreview('compare',{strength:0,dir:180,gust:1})?.points).toEqual(base?.points);
+    expect(sim.playerMobile()?.shotsFired).toBe(0);
+    expect(sim.fire('s1')).toBe(true);
+    advance(sim,8);
+    expect(sim.wind.strength).toBe(4);
+    expect(sim.lastPlayerLanding?.x).toBeCloseTo(blown!.impact!.x,1);
+    const duel = makeSim();
+    expect(duel.setPracticeWind(4,0)).toBe(false);
+    expect(duel.getTrajectoryPreview('compare')).toBeNull();
   });
 });

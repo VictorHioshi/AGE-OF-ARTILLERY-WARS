@@ -7,6 +7,7 @@ import { pushBattleMessage } from '../app/bus';
 import { degToRad } from './math';
 import { assetUrl, assets, type ClipName } from './assets/registry';
 import { FIELD_INFO } from './weather/field';
+import { AIM_CELL, landingPoint, landingShift } from './combat/aim-grid';
 import { shotHandle } from './combat/aim-input';
 import { muzzleOf, weaponMount } from './combat/projectile-utils';
 
@@ -56,6 +57,10 @@ export class BattleScene extends Phaser.Scene {
   private fxG!: Phaser.GameObjects.Graphics;
   private activeG!: Phaser.GameObjects.Graphics;
   private previewG!: Phaser.GameObjects.Graphics;
+  private gridG!: Phaser.GameObjects.Graphics;
+  private lastLandingG!: Phaser.GameObjects.Graphics;
+  private comparisonG!: Phaser.GameObjects.Graphics;
+  private comparisonImpact: {x:number;y:number} | null = null;
   private aimGuideG!: Phaser.GameObjects.Graphics;
   private fixedViewY = WORLD_H / 2;
   private windG!: Phaser.GameObjects.Graphics;
@@ -114,6 +119,19 @@ export class BattleScene extends Phaser.Scene {
     this.fxG = this.add.graphics().setDepth(30);
     this.previewG = this.add.graphics().setDepth(14);
     this.aimGuideG = this.add.graphics().setDepth(15);
+    this.gridG = this.add.graphics().setDepth(7).setVisible(false);
+    for (let x = AIM_CELL; x < WORLD_W; x += AIM_CELL) {
+      const major = (x/AIM_CELL)%5 === 0;
+      this.gridG.lineStyle(major ? 2.5 : 1.5,0xbac8ff,major ? .28 : .14);
+      this.gridG.lineBetween(x,0,x,WORLD_H);
+    }
+    for (let y = AIM_CELL; y < WORLD_H; y += AIM_CELL) {
+      const major = (y/AIM_CELL)%5 === 0;
+      this.gridG.lineStyle(major ? 2.5 : 1.5,0xbac8ff,major ? .28 : .14);
+      this.gridG.lineBetween(0,y,WORLD_W,y);
+    }
+    this.lastLandingG = this.add.graphics().setDepth(13);
+    this.comparisonG = this.add.graphics().setDepth(14);
     const occupied = sim.mobiles.filter(m => m.alive && !m.isDummy).map(m => m.y);
     if (occupied.length) this.fixedViewY = (Math.min(...occupied) + Math.max(...occupied)) / 2 - 108;
     this.camX = WORLD_W / 2;
@@ -382,6 +400,17 @@ export class BattleScene extends Phaser.Scene {
 
     this.syncMobiles();
     this.drawProjectiles();
+    this.gridG.setVisible(bridge.aimGrid && sim.phase === 'aim' && !sim.activeMobile()?.isBot);
+    this.lastLandingG.clear();
+    const last = sim.lastPlayerLanding;
+    if (bridge.aimGrid && last && sim.phase === 'aim' && !sim.activeMobile()?.isBot) {
+      const {x,y} = last;
+      this.lastLandingG.fillStyle(0x21112f,.72);
+      this.lastLandingG.fillCircle(x,y,19);
+      this.lastLandingG.lineStyle(3,0xf4a9fe,.92);
+      this.lastLandingG.lineBetween(x-14,y-14,x+14,y+14);
+      this.lastLandingG.lineBetween(x+14,y-14,x-14,y+14);
+    }
     this.drawPreview(dt);
     this.updateFx(dt);
     this.updateWind(dt);
@@ -483,6 +512,7 @@ export class BattleScene extends Phaser.Scene {
     this.previewTimer -= dt;
     const active = sim.activeMobile();
     this.aimGuideG.clear();
+    this.comparisonG.clear();
     if (bridge.touchAim && !bridge.mobileShotGuide && sim.phase === 'aim' && active && !active.isBot) {
       const base = muzzleOf(active);
       const angle = degToRad(active.angle);
@@ -492,12 +522,15 @@ export class BattleScene extends Phaser.Scene {
       this.aimGuideG.strokeCircle(base.x+dir.x*118,base.y+dir.y*118,5);
     }
     const mobileGuide = bridge.mobileShotGuide;
-    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled) && active && !active.isBot;
+    const compare = bridge.compareWind && sim.mode === 'training';
+    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled || compare) && active && !active.isBot;
     if (!show) {
       this.previewG.clear();
       this.previewKey = '';
       this.previewPoints = [];
       this.guideImpact = null;
+      this.comparisonImpact = null;
+      bridge.windShift = null;
       return;
     }
     if (mobileGuide) {
@@ -520,19 +553,34 @@ export class BattleScene extends Phaser.Scene {
       g.fillStyle(0xd3f9ff,0.98);
       g.fillCircle(x,y,5*u);
     }
-    const noWind = mobileGuide && !bridge.realPracticeGuide;
-    const windKey = noWind ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
-    const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${bridge.previewWeapon}`;
+    const noWind = compare || (mobileGuide && !bridge.realPracticeGuide);
+    const windKey = noWind && !compare ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
+    const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${sim.previewShot}|${compare}|${noWind}`;
     if (key !== this.previewKey && this.previewTimer <= 0) {
       this.previewTimer = mobileGuide ? 0.016 : 0.035;
       this.previewKey = key;
       const guide = sim.getTrajectoryPreview(noWind ? 'noWind' : 'practice');
       this.previewPoints = guide?.points ?? [];
-      this.guideImpact = guide && (guide.endReason === 'explosion' || guide.endReason === 'stick') ? guide.impact : null;
+      this.guideImpact = landingPoint(guide);
+      const windy = compare ? sim.getTrajectoryPreview('compare') : null;
+      this.comparisonImpact = landingPoint(windy);
+      bridge.windShift = compare ? landingShift(guide,windy) : null;
     }
     this.previewG.clear();
     if (!this.previewPoints.length) return;
-    if (mobileGuide) {
+    if (mobileGuide || compare) {
+      if (compare && this.comparisonImpact) {
+        const {x,y} = this.comparisonImpact;
+        this.comparisonG.lineStyle(4,0x7ef0ff,.97);
+        this.comparisonG.strokeCircle(x,y,20);
+        if (this.guideImpact && Math.abs(this.guideImpact.x-x)>5) {
+          const yLine = Math.min(y,this.guideImpact.y)-20;
+          this.comparisonG.lineStyle(2,0x7ef0ff,.8);
+          this.comparisonG.lineBetween(this.guideImpact.x,yLine,x,yLine);
+          this.comparisonG.lineBetween(x,yLine-6,x,yLine+6);
+          this.comparisonG.lineBetween(this.guideImpact.x,yLine-6,this.guideImpact.x,yLine+6);
+        }
+      }
       let lastDot: { x: number; y: number } | undefined;
       for (const point of this.previewPoints) {
         if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 30) {

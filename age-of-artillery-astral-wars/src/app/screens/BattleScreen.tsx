@@ -11,6 +11,7 @@ import { MOBILES } from '../../game/data/mobiles';
 import { PILOTS } from '../../game/data/pilots';
 import { getItem } from '../../game/data/items';
 import { FIELD_INFO } from '../../game/weather/field';
+import { formatShift, landingShift, PRACTICE_WIND_LEVELS } from '../../game/combat/aim-grid';
 import { shotRank } from '../../game/combat/shot-rank';
 import { windDirectionLabel } from '../../game/weather/wind';
 import { LESSONS } from '../../game/data/lessons';
@@ -149,6 +150,11 @@ export default function BattleScreen() {
   const [fullScreen, setFullScreen] = useState(false);
   const [fullScreenError, setFullScreenError] = useState(false);
   const [followCamera, setFollowCamera] = useState(false);
+  const [grid, setGrid] = useState(true);
+  const [compare, setCompare] = useState(false);
+  const [calibration, setCalibration] = useState<{title:string;rows:Array<{strength:number;shift:number|null}>} | null>(null);
+  const toggleGrid = () => { bridge.aimGrid = !bridge.aimGrid; setGrid(bridge.aimGrid); };
+  const toggleCompare = () => { bridge.compareWind = !bridge.compareWind; setCompare(bridge.compareWind); };
 
   useEffect(() => {
     const sync = () => setFullScreen(document.fullscreenElement === fullScreenRef.current);
@@ -191,6 +197,10 @@ export default function BattleScreen() {
     aimBaseline.current = null;
     bridge.touchAim = false;
     bridge.followCamera = false;
+    bridge.compareWind = false;
+    bridge.windShift = null;
+    setCompare(false);
+    setCalibration(null);
     setFollowCamera(false);
     keyboardCharge.current = false;
     setSelectedShot('s1');
@@ -543,6 +553,44 @@ export default function BattleScreen() {
   const showBattleResult = !!hud && hud.phase === 'over' && (hud.mode === 'solo' || hud.mode === 'team');
   const showLessonResult = !!hud && hud.lessonResult !== null && hud.mode === 'lesson';
   const playerWin = !!hud && hud.winnerTeam !== null && hud.winnerTeam === hud.playerTeam;
+  const measureWind = () => {
+    if (sim?.mode !== 'training' || !hud?.canAct) return;
+    const mobile = sim.activeMobile();
+    if (!mobile) return;
+    const base = sim.getTrajectoryPreview('noWind');
+    setCalibration({
+      title: `${mobile.config.name} · ${sim.previewShot.toUpperCase()} · ${mobile.angle}° · ${mobile.power}% · ${windDirectionLabel(sim.wind.dir)}`,
+      rows: PRACTICE_WIND_LEVELS.filter(strength=>strength<=sim.map.windMax).map(strength=>({
+        strength,
+        shift: landingShift(base,sim.getTrajectoryPreview('compare',{strength,dir:sim.wind.dir,gust:1})),
+      })),
+    });
+  };
+
+  const practiceTools = sim?.mode === 'training' && hud && (
+    <div className="practice-wind-tools">
+      <button type="button" className="btn small" aria-pressed={compare} onClick={toggleCompare}>Comparar viento</button>
+      <div className="practice-wind-presets">
+        {PRACTICE_WIND_LEVELS.filter(n=>n<=sim.map.windMax).map(n=><button type="button" key={n}
+          className="btn small" disabled={!hud.canAct} aria-pressed={n===hud.wind.strength}
+          onClick={()=>sim.setPracticeWind(n,hud.wind.dir)}>Viento {n}</button>)}
+      </div>
+      <label>Dirección
+        <select aria-label="Dirección de viento en práctica" value={hud.wind.dir} disabled={!hud.canAct}
+          onChange={e=>{sim.setPracticeWind(hud.wind.strength,Number(e.currentTarget.value));setCalibration(null);}}>
+          {hud.wind.dir%45 !== 0 && <option value={hud.wind.dir}>{windDirectionLabel(hud.wind.dir)} · {hud.wind.dir}°</option>}
+          {[0,45,90,135,180,225,270,315].map(dir=><option value={dir} key={dir}>{windDirectionLabel(dir)}</option>)}
+        </select>
+      </label>
+      <button type="button" className="btn small" disabled={!hud.canAct} onClick={measureWind}>Medir tiro actual</button>
+      {calibration && <div className="practice-wind-table" aria-label="Tabla de desvío">
+        <strong>{calibration.title}</strong>
+        <ul>{calibration.rows.map(row=><li key={row.strength}>Viento {row.strength}: <b>{formatShift(row.shift)}</b></li>)}</ul>
+        <small>Estimación del proyectil principal en este terreno.</small>
+      </div>}
+    </div>
+  );
+
   const guideWithWind = matchConfig.mode === 'training' && matchConfig.guideWithWind && !lesson;
 
   return (
@@ -575,7 +623,9 @@ export default function BattleScreen() {
             <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
-          {hud.canAct && <div className="touch-aim-hint">Arrastra la mira azul · Suelta y dispara</div>}
+          {hud.canAct && <div className={compare ? "wind-compare-hint" : "touch-aim-hint"}>
+            {compare ? `Oro: sin viento · Azul: con viento · ${formatShift(bridge.windShift)}` : "Arrastra la mira azul · Suelta y dispara"}
+          </div>}
           {hud.field && <div className="touch-field" title={hud.field.description}>{hud.field.name}</div>}
           {controlsOpen && (
             <div className="touch-extras-backdrop">
@@ -592,6 +642,9 @@ export default function BattleScreen() {
                   {[1, 1.25, 1.5].map((z) => <button key={z} type="button" className="btn"
                     aria-pressed={zoom === z} onClick={() => applyZoom(z)}>{z}×</button>)}
                 </div>
+                <button type="button" className="btn" aria-pressed={grid} onClick={toggleGrid}>Cuadrícula</button>
+                <p>1 casilla = 1 Mobile estándar. La × rosa marca tu primer impacto del tiro anterior.</p>
+                {practiceTools}
                 <p>Arrastra la mira azul: gírala para cambiar el ángulo, aléjala para dar fuerza y acércala para quitarla. Suelta para fijar.</p>
                 <div className="touch-extra-row">
                   <button className="btn" aria-label="Bajar ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>−1°</button>
@@ -663,6 +716,10 @@ export default function BattleScreen() {
           </div>
 
           <div className="hud-top-right">
+            <button type="button" className="btn small" aria-pressed={grid} onClick={toggleGrid}>Cuadrícula</button>
+            {hud.mode === 'training' && <details className="desktop-practice-tools panel">
+              <summary>Medidor de viento</summary>{practiceTools}
+            </details>}
             <div className="panel timer-panel">
               <span className="timer-label">{hud.mode === 'training' ? '∞' : `${Math.max(0, Math.ceil(hud.turnTime))}s`}</span>
               <span className="timer-sub">{hud.phase === 'flying' ? 'Proyectil en vuelo' : hud.activeIsBot ? 'Turno del bot' : `Turno ${hud.turnIndex}`}</span>
@@ -714,7 +771,7 @@ export default function BattleScreen() {
                 aria-label={`Potencia anterior ${Math.round(hud.prevPower)}%`}
                 style={{ left: `${hud.prevPower}%` }} />}
             </div>
-            <span className="touch-guide-label">{guideWithWind ? 'Guía con viento' : 'Guía sin viento'}</span>
+            <span className="touch-guide-label">{compare ? 'Comparando viento' : guideWithWind ? 'Guía con viento' : 'Guía sin viento'}</span>
             <span className="touch-rank" title="Bonus solo al dañar a un rival">
               {hud.shotBonus ? `${hud.shotBonus.label} +${hud.shotBonus.percent}%` : shotRank(hud.angle).label}
             </span>

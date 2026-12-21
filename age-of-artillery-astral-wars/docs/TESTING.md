@@ -109,3 +109,9 @@ La mira azul mueve un solo vector radial libre: al girarla cambia el ángulo y a
 ### Duelo Astral: fenómenos y guía
 
 Verificar los 11 mapas y los cinco campos (tornado, trueno, láser, solar, lunar). Los campos no se acumulan al quedarse dentro de la zona. La guía sin viento sigue usando el terreno y el efecto de campo; el disparo real sí recibe viento. En navegador se probó Nera con Celestia en Luz Lunar, viento 0, disparo del bot y recuperación del turno, y la guía con viento en práctica. No es una prueba en un teléfono físico.
+
+### Cuadrícula y laboratorio de viento
+
+Una casilla mide 52 unidades del mundo (diámetro del Mobile estándar), independientemente del zoom. En un duelo verifica que se puede ocultar la cuadrícula en Opciones, que la × rosa es el primer impacto de tu último disparo y que un disparo rival no la reemplaza.
+
+En Práctica, activa Comparar viento. El aro dorado es el impacto sin viento y el azul, previsto con viento. Selecciona 0, 4, 8 o 12 y cambia la dirección; esos ajustes no se aplican a duelos. Medir tiro actual muestra el desvío horizontal por intensidad de ese ángulo, potencia, Mobile y disparo, con el mismo terreno. Si no hay un impacto comparable, no hay número. En salvas con dispersión o fragmentos, se compara el proyectil de referencia, no cada submunición.
