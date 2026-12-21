@@ -114,8 +114,8 @@ Verificar los 11 mapas y los cinco campos (tornado, trueno, láser, solar, lunar
 
 Una casilla mide 52 unidades del mundo (diámetro del Mobile estándar), independientemente del zoom. En un duelo verifica que se puede ocultar la cuadrícula en Opciones, que la × rosa es el primer impacto de tu último disparo y que un disparo rival no la reemplaza.
 
-En Práctica, activa Comparar viento. El aro dorado es el impacto sin viento y el azul, previsto con viento. Selecciona 0, 4, 8 o 12 y cambia la dirección; esos ajustes no se aplican a duelos. Medir tiro actual muestra el desvío horizontal por intensidad de ese ángulo, potencia, Mobile y disparo, con el mismo terreno. Si no hay un impacto comparable, no hay número. En salvas con dispersión o fragmentos, se compara el proyectil de referencia, no cada submunición.
+En Práctica, activa Comparar viento. El aro dorado es el impacto sin viento y el verde, previsto con viento. Selecciona 0, 4, 8 o 12 y cambia la dirección; esos ajustes no se aplican a duelos. Medir tiro actual muestra el desvío horizontal por intensidad de ese ángulo, potencia, Mobile y disparo, con el mismo terreno. Si no hay un impacto comparable, no hay número. En salvas con dispersión o fragmentos, se compara el proyectil de referencia, no cada submunición.
 
-### Apuntar al objetivo (Práctica)
+### Marca de impacto en vivo (Práctica)
 
-El botón calcula un tiro con el arma seleccionada usando el viento y terreno actuales, ajusta la mira y dibuja el recorrido verde. No gasta turno ni munición hasta pulsar Disparar. Si se cambia el viento, la puntería, la posición o el arma, el plan deja de mostrarse. No aparece en duelos ni Academia. Para ataques de varios proyectiles se usa el primero; inalcanzables, sin daño o con SS sin carga no reciben una indicación falsa.
+El jugador mueve la mira manualmente. El aro verde indica la colisión prevista para el viento, el terreno y el primer proyectil del arma. Al mover el ángulo o la potencia, cambiar el viento o cambiar de arma, el aro se recalcula sin ajustar el tiro ni gastar munición. No hay aro si el proyectil sale del campo, la SS no está lista o el tiro está en vuelo. Con Comparar viento, el aro dorado muestra la misma simulación con viento cero. El aro verde no se muestra en duelos ni en Academia.

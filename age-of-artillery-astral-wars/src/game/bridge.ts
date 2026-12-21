@@ -12,6 +12,7 @@ export const bridge = {
   realPracticeGuide: false,
   aimGrid: true,
   compareWind: false,
+  liveImpact: null as {x:number;y:number;cells:number;direct:boolean} | null,
   windShift: null as number | null,
   previewWeapon: 's1' as 's1' | 's2' | 'ss',
   zoom: 1,

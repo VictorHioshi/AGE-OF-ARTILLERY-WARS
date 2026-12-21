@@ -384,37 +384,33 @@ describe('regla del campo y calibración de viento', () => {
   });
 });
 
-describe('asistencia de tiro solo en práctica', () => {
-  function training() {
-    return new BattleSim({mapId:'sakura',seed:42,mode:'training',friendlyFire:'none',
-      turnSeconds:3600,fields:false,players:[{mobileId:'drakonyx',team:0,
-        pilotId:'raven',isBot:false,items:[],spawnIndex:0}]});
-  }
-
-  it('ajusta con viento real, no dispara por su cuenta y el tiro confirmado daña al objetivo', () => {
-    const sim = training();
-    expect(sim.setPracticeWind(4,0)).toBe(true);
-    const a = sim.aimAtPracticeTarget()!;
-    expect(a).toBeTruthy();
-    expect(sim.assistedPracticeAim).toEqual(a);
-    expect(sim.playerMobile()?.shotsFired).toBe(0);
-    const dummy = sim.mobileById(a.targetId)!;
-    const hp = dummy.hp;
+describe('impacto previsto al apuntar a mano', () => {
+  it('se mueve al cambiar el ángulo, no altera el tiro y coincide al disparar con viento', () => {
+    const sim = makeSim({mode:'training'});
+    const mobile = sim.activeMobile()!;
+    sim.setPower(60);
+    sim.setAngle(35);
+    sim.setPracticeWind(4,0);
+    const a = sim.getTrajectoryPreview('live')!;
+    sim.setAngle(44);
+    const b = sim.getTrajectoryPreview('live')!;
+    expect(a.impact).not.toEqual(b.impact);
+    expect(mobile.angle).toBe(44);
+    expect(mobile.power).toBe(60);
+    expect(mobile.shotsFired).toBe(0);
+    sim.setAngle(35);
     expect(sim.fire('s1')).toBe(true);
-    expect(sim.assistedPracticeAim).toBeNull();
+    expect(sim.getTrajectoryPreview('live')).toBeNull();
     advance(sim,8);
-    expect(dummy.hp).toBeLessThan(hp);
+    expect(sim.lastPlayerLanding?.x).toBeCloseTo(a.impact!.x,1);
+    expect(sim.lastPlayerLanding?.y).toBeCloseTo(a.impact!.y,1);
   });
-  it('invalida el plan al cambiar el viento o arma y nunca aparece en duelo', () => {
-    const sim = training();
-    sim.setPracticeWind(0,0);
-    expect(sim.aimAtPracticeTarget()).toBeTruthy();
-    sim.setPracticeWind(4,180);
-    expect(sim.assistedPracticeAim).toBeNull();
-    expect(sim.aimAtPracticeTarget()).toBeTruthy();
+  it('se oculta con SS sin carga y no se puede activar en duelo', () => {
+    const sim = makeSim({mode:'training'});
     sim.setPreviewShot('ss');
-    expect(sim.assistedPracticeAim).toBeNull();
-    expect(sim.aimAtPracticeTarget()).toBeNull();
-    expect(makeSim().aimAtPracticeTarget()).toBeNull();
+    expect(sim.getTrajectoryPreview('live')).toBeNull();
+    sim.activeMobile()!.charge = 30;
+    expect(sim.getTrajectoryPreview('live')).not.toBeNull();
+    expect(makeSim().getTrajectoryPreview('live')).toBeNull();
   });
 });

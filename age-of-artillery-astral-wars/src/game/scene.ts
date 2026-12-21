@@ -522,8 +522,9 @@ export class BattleScene extends Phaser.Scene {
       this.aimGuideG.strokeCircle(base.x+dir.x*118,base.y+dir.y*118,5);
     }
     const mobileGuide = bridge.mobileShotGuide;
-    const compare = bridge.compareWind && sim.mode === 'training';
-    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled || compare || sim.assistedPracticeAim) && active && !active.isBot;
+    const live = sim.mode === 'training';
+    const compare = bridge.compareWind && live;
+    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled || live) && active && !active.isBot;
     if (!show) {
       this.previewG.clear();
       this.previewKey = '';
@@ -531,6 +532,7 @@ export class BattleScene extends Phaser.Scene {
       this.guideImpact = null;
       this.comparisonImpact = null;
       bridge.windShift = null;
+      bridge.liveImpact = null;
       return;
     }
     if (mobileGuide) {
@@ -553,52 +555,36 @@ export class BattleScene extends Phaser.Scene {
       g.fillStyle(0xd3f9ff,0.98);
       g.fillCircle(x,y,5*u);
     }
-    const assisted = sim.assistedPracticeAim;
-    if (assisted) {
-      const g = this.previewG;
-      g.clear();
-      let last: {x:number;y:number} | undefined;
-      for (const p of assisted.points) {
-        if (last && Math.hypot(last.x-p.x,last.y-p.y)<28) continue;
-        g.fillStyle(0x10251e,0.9);
-        g.fillCircle(p.x,p.y,6);
-        g.fillStyle(0xa3ffd2,1);
-        g.fillCircle(p.x,p.y,4);
-        last = p;
-      }
-      const {x,y} = assisted.point;
-      g.lineStyle(6,0x10251e,0.95);
-      g.strokeCircle(x,y,24);
-      g.lineStyle(3.5,0xa3ffd2,1);
-      g.strokeCircle(x,y,24);
-      g.strokeCircle(x,y,9);
-      g.lineBetween(x-31,y,x-20,y);
-      g.lineBetween(x+20,y,x+31,y);
-      return;
-    }
-    const noWind = compare || (mobileGuide && !bridge.realPracticeGuide);
+    const noWind = !live && mobileGuide && !bridge.realPracticeGuide;
     const windKey = noWind && !compare ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
-    const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${sim.previewShot}|${compare}|${noWind}`;
+    const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${sim.previewShot}|${compare}|${noWind}|${live}|${active.charge}|${active.windShield}`;
     if (key !== this.previewKey && this.previewTimer <= 0) {
       this.previewTimer = mobileGuide ? 0.016 : 0.035;
       this.previewKey = key;
-      const guide = sim.getTrajectoryPreview(noWind ? 'noWind' : 'practice');
+      const guide = sim.getTrajectoryPreview(live ? 'live' : noWind ? 'noWind' : 'practice');
       this.previewPoints = guide?.points ?? [];
       this.guideImpact = landingPoint(guide);
-      const windy = compare ? sim.getTrajectoryPreview('compare') : null;
-      this.comparisonImpact = landingPoint(windy);
-      bridge.windShift = compare ? landingShift(guide,windy) : null;
+      const reference = compare ? sim.getTrajectoryPreview('live',{strength:0,dir:0,gust:1}) : null;
+      this.comparisonImpact = landingPoint(reference);
+      bridge.windShift = compare ? landingShift(reference,guide) : null;
+      const impact = this.guideImpact;
+      bridge.liveImpact = live && impact ? {
+        ...impact,
+        cells: Math.round(Math.abs(impact.x-active.x)/AIM_CELL*10)/10,
+        direct: !!guide?.events.some(event=>event.type==='explosion' && !!event.directTargetId &&
+          sim.mobileById(event.directTargetId)?.team !== active.team),
+      } : null;
     }
     this.previewG.clear();
     if (!this.previewPoints.length) return;
-    if (mobileGuide || compare) {
+    if (mobileGuide || live) {
       if (compare && this.comparisonImpact) {
         const {x,y} = this.comparisonImpact;
-        this.comparisonG.lineStyle(4,0x7ef0ff,.97);
+        this.comparisonG.lineStyle(4,0xffd884,.97);
         this.comparisonG.strokeCircle(x,y,20);
         if (this.guideImpact && Math.abs(this.guideImpact.x-x)>5) {
           const yLine = Math.min(y,this.guideImpact.y)-20;
-          this.comparisonG.lineStyle(2,0x7ef0ff,.8);
+          this.comparisonG.lineStyle(2,0xffd884,.65);
           this.comparisonG.lineBetween(this.guideImpact.x,yLine,x,yLine);
           this.comparisonG.lineBetween(x,yLine-6,x,yLine+6);
           this.comparisonG.lineBetween(this.guideImpact.x,yLine-6,this.guideImpact.x,yLine+6);
@@ -609,17 +595,36 @@ export class BattleScene extends Phaser.Scene {
         if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 30) {
           this.previewG.fillStyle(0x151229,0.86);
           this.previewG.fillCircle(point.x,point.y,5.8);
-          this.previewG.fillStyle(0xfff2ca,0.98);
+          this.previewG.fillStyle(live ? 0xc4ffe5 : 0xfff2ca,live ? .67 : .98);
           this.previewG.fillCircle(point.x,point.y,3.7);
           lastDot = point;
         }
       }
       if (this.guideImpact) {
-        this.previewG.lineStyle(5,0x181227,0.84);
-        this.previewG.strokeCircle(this.guideImpact.x,this.guideImpact.y,12);
-        this.previewG.lineStyle(2.4,0xffd884,0.96);
-        this.previewG.strokeCircle(this.guideImpact.x,this.guideImpact.y,12);
-        this.previewG.strokeCircle(this.guideImpact.x,this.guideImpact.y,4);
+        const {x,y} = this.guideImpact;
+        const g = this.previewG;
+        if (live) {
+          const u = 1/this.cameras.main.zoom;
+          const r = 26*u;
+          g.fillStyle(0x102f28,.62);
+          g.fillCircle(x,y,r);
+          g.lineStyle(7*u,0x121d28,.92);
+          g.strokeCircle(x,y,r);
+          g.lineStyle(4*u,0x85ffc3,1);
+          g.strokeCircle(x,y,r);
+          g.lineBetween(x-r-8*u,y,x-r+8*u,y);
+          g.lineBetween(x+r-8*u,y,x+r+8*u,y);
+          g.lineBetween(x,y-r-8*u,x,y-r+8*u);
+          g.lineBetween(x,y+r-8*u,x,y+r+8*u);
+          g.fillStyle(0xcaffdf,1);
+          g.fillCircle(x,y,4*u);
+        } else {
+          g.lineStyle(5,0x181227,0.84);
+          g.strokeCircle(x,y,12);
+          g.lineStyle(2.4,0xffd884,0.96);
+          g.strokeCircle(x,y,12);
+          g.strokeCircle(x,y,4);
+        }
       }
       return;
     }
