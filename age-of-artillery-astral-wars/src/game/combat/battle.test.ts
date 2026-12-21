@@ -405,12 +405,37 @@ describe('impacto previsto al apuntar a mano', () => {
     expect(sim.lastPlayerLanding?.x).toBeCloseTo(a.impact!.x,1);
     expect(sim.lastPlayerLanding?.y).toBeCloseTo(a.impact!.y,1);
   });
-  it('se oculta con SS sin carga y no se puede activar en duelo', () => {
+  it('se oculta con SS sin carga', () => {
     const sim = makeSim({mode:'training'});
     sim.setPreviewShot('ss');
     expect(sim.getTrajectoryPreview('live')).toBeNull();
     sim.activeMobile()!.charge = 30;
     expect(sim.getTrajectoryPreview('live')).not.toBeNull();
-    expect(makeSim().getTrajectoryPreview('live')).toBeNull();
+
   });
+  it.each(['solo','team'] as const)('predice y confirma el primer impacto en modo %s, sin cambiar la potencia', (mode) => {
+    const sim = makeSim({mode});
+    sim.setAngle(35);
+    sim.setPower(60);
+    const m = sim.activeMobile()!;
+    const base = sim.getTrajectoryPreview('live',{strength:0,dir:0,gust:1})!;
+    const forecast = sim.getTrajectoryPreview('live')!;
+    expect(forecast.impact).toBeTruthy();
+    expect(forecast.impact).not.toEqual(base.impact);
+    expect(m.power).toBe(60);
+    expect(m.shotsFired).toBe(0);
+    expect(sim.fire('s1')).toBe(true);
+    expect(sim.getTrajectoryPreview('live')).toBeNull();
+    advance(sim,8);
+    expect(sim.lastPlayerLanding?.x).toBeCloseTo(forecast.impact!.x,1);
+    expect(sim.lastPlayerLanding?.y).toBeCloseTo(forecast.impact!.y,1);
+  });
+  it('mantiene la guía en las lecciones y no mueve la mira', () => {
+    const sim = makeSim({lesson:getLesson('potencia')});
+    const m = sim.activeMobile()!;
+    const original = [m.angle,m.power,m.shotsFired];
+    expect(sim.getTrajectoryPreview('live')).not.toBeNull();
+    expect([m.angle,m.power,m.shotsFired]).toEqual(original);
+  });
+
 });

@@ -9,7 +9,7 @@ import { assetUrl, assets, type ClipName } from './assets/registry';
 import { FIELD_INFO } from './weather/field';
 import { AIM_CELL, landingPoint, landingShift } from './combat/aim-grid';
 import { shotHandle } from './combat/aim-input';
-import { muzzleOf, weaponMount } from './combat/projectile-utils';
+import { weaponMount } from './combat/projectile-utils';
 
 interface MobileView {
   container: Phaser.GameObjects.Container;
@@ -403,7 +403,7 @@ export class BattleScene extends Phaser.Scene {
     this.gridG.setVisible(bridge.aimGrid && sim.phase === 'aim' && !sim.activeMobile()?.isBot);
     this.lastLandingG.clear();
     const last = sim.lastPlayerLanding;
-    if (bridge.aimGrid && last && sim.phase === 'aim' && !sim.activeMobile()?.isBot) {
+    if (last && sim.phase === 'aim' && !sim.activeMobile()?.isBot) {
       const {x,y} = last;
       this.lastLandingG.fillStyle(0x21112f,.72);
       this.lastLandingG.fillCircle(x,y,19);
@@ -513,18 +513,8 @@ export class BattleScene extends Phaser.Scene {
     const active = sim.activeMobile();
     this.aimGuideG.clear();
     this.comparisonG.clear();
-    if (bridge.touchAim && !bridge.mobileShotGuide && sim.phase === 'aim' && active && !active.isBot) {
-      const base = muzzleOf(active);
-      const angle = degToRad(active.angle);
-      const dir = { x: Math.cos(angle) * active.facing, y: -Math.sin(angle) };
-      this.aimGuideG.lineStyle(2,0xffd166,0.82);
-      this.aimGuideG.lineBetween(base.x,base.y,base.x+dir.x*118,base.y+dir.y*118);
-      this.aimGuideG.strokeCircle(base.x+dir.x*118,base.y+dir.y*118,5);
-    }
-    const mobileGuide = bridge.mobileShotGuide;
-    const live = sim.mode === 'training';
-    const compare = bridge.compareWind && live;
-    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled || live) && active && !active.isBot;
+    const compare = bridge.compareWind && sim.mode === 'training';
+    const show = sim.phase === 'aim' && active && !active.isBot;
     if (!show) {
       this.previewG.clear();
       this.previewKey = '';
@@ -535,7 +525,7 @@ export class BattleScene extends Phaser.Scene {
       bridge.liveImpact = null;
       return;
     }
-    if (mobileGuide) {
+    {
       const mount = weaponMount(active);
       const origin = {x:active.x,y:active.y+mount.y};
       const h = shotHandle(active);
@@ -555,88 +545,69 @@ export class BattleScene extends Phaser.Scene {
       g.fillStyle(0xd3f9ff,0.98);
       g.fillCircle(x,y,5*u);
     }
-    const noWind = !live && mobileGuide && !bridge.realPracticeGuide;
-    const windKey = noWind && !compare ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
-    const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${sim.previewShot}|${compare}|${noWind}|${live}|${active.charge}|${active.windShield}`;
+    const wind = sim.wind;
+    const key = `${active.angle}|${active.power}|${wind.strength}/${wind.dir}/${wind.gust}|${sim.turnIndex}|${active.id}|${active.facing}|${active.x}|${active.y}|${sim.previewShot}|${compare}|${active.charge}|${active.windShield}`;
     if (key !== this.previewKey && this.previewTimer <= 0) {
-      this.previewTimer = mobileGuide ? 0.016 : 0.035;
+      this.previewTimer = 0.025;
       this.previewKey = key;
-      const guide = sim.getTrajectoryPreview(live ? 'live' : noWind ? 'noWind' : 'practice');
+      const guide = sim.getTrajectoryPreview('live');
       this.previewPoints = guide?.points ?? [];
       this.guideImpact = landingPoint(guide);
       const reference = compare ? sim.getTrajectoryPreview('live',{strength:0,dir:0,gust:1}) : null;
       this.comparisonImpact = landingPoint(reference);
       bridge.windShift = compare ? landingShift(reference,guide) : null;
       const impact = this.guideImpact;
-      bridge.liveImpact = live && impact ? {
+      bridge.liveImpact = impact ? {
         ...impact,
-        cells: Math.round(Math.abs(impact.x-active.x)/AIM_CELL*10)/10,
         direct: !!guide?.events.some(event=>event.type==='explosion' && !!event.directTargetId &&
           sim.mobileById(event.directTargetId)?.team !== active.team),
       } : null;
     }
     this.previewG.clear();
     if (!this.previewPoints.length) return;
-    if (mobileGuide || live) {
-      if (compare && this.comparisonImpact) {
-        const {x,y} = this.comparisonImpact;
-        this.comparisonG.lineStyle(4,0xffd884,.97);
-        this.comparisonG.strokeCircle(x,y,20);
-        if (this.guideImpact && Math.abs(this.guideImpact.x-x)>5) {
-          const yLine = Math.min(y,this.guideImpact.y)-20;
-          this.comparisonG.lineStyle(2,0xffd884,.65);
-          this.comparisonG.lineBetween(this.guideImpact.x,yLine,x,yLine);
-          this.comparisonG.lineBetween(x,yLine-6,x,yLine+6);
-          this.comparisonG.lineBetween(this.guideImpact.x,yLine-6,this.guideImpact.x,yLine+6);
-        }
-      }
-      let lastDot: { x: number; y: number } | undefined;
+    if (compare && this.comparisonImpact) {
+      const {x,y} = this.comparisonImpact;
+      this.comparisonG.lineStyle(3,0xffd884,.95);
+      this.comparisonG.strokeCircle(x,y,14);
+    }
+    const u = 1/this.cameras.main.zoom;
+    let lastDot: { x: number; y: number } | undefined;
+    if (sim.previewEnabled) {
       for (const point of this.previewPoints) {
-        if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 30) {
-          this.previewG.fillStyle(0x151229,0.86);
-          this.previewG.fillCircle(point.x,point.y,5.8);
-          this.previewG.fillStyle(live ? 0xc4ffe5 : 0xfff2ca,live ? .67 : .98);
-          this.previewG.fillCircle(point.x,point.y,3.7);
-          lastDot = point;
-        }
+        if (lastDot && Math.hypot(point.x-lastDot.x,point.y-lastDot.y) < 27*u) continue;
+        this.previewG.fillStyle(0x12172c,.88);
+        this.previewG.fillCircle(point.x,point.y,5.3*u);
+        this.previewG.fillStyle(0xc4ffe5,.78);
+        this.previewG.fillCircle(point.x,point.y,2.8*u);
+        lastDot = point;
       }
-      if (this.guideImpact) {
-        const {x,y} = this.guideImpact;
-        const g = this.previewG;
-        if (live) {
-          const u = 1/this.cameras.main.zoom;
-          const r = 26*u;
-          g.fillStyle(0x102f28,.62);
-          g.fillCircle(x,y,r);
-          g.lineStyle(7*u,0x121d28,.92);
-          g.strokeCircle(x,y,r);
-          g.lineStyle(4*u,0x85ffc3,1);
-          g.strokeCircle(x,y,r);
-          g.lineBetween(x-r-8*u,y,x-r+8*u,y);
-          g.lineBetween(x+r-8*u,y,x+r+8*u,y);
-          g.lineBetween(x,y-r-8*u,x,y-r+8*u);
-          g.lineBetween(x,y+r-8*u,x,y+r+8*u);
-          g.fillStyle(0xcaffdf,1);
-          g.fillCircle(x,y,4*u);
-        } else {
-          g.lineStyle(5,0x181227,0.84);
-          g.strokeCircle(x,y,12);
-          g.lineStyle(2.4,0xffd884,0.96);
-          g.strokeCircle(x,y,12);
-          g.strokeCircle(x,y,4);
-        }
+    }
+    if (this.guideImpact) this.drawImpactRuler(this.guideImpact.x,this.guideImpact.y,u);
+  }
+
+  private drawImpactRuler(x: number, y: number, u: number): void {
+    const g = this.previewG;
+    // Stick to the current first collision, not the target or the base of the map.
+    const draw = () => {
+      const r = 17*u;
+      for (const sx of [-1,1]) for (const sy of [-1,1]) {
+        g.lineBetween(x+sx*r,y+sy*r,x+sx*7*u,y+sy*r);
+        g.lineBetween(x+sx*r,y+sy*r,x+sx*r,y+sy*7*u);
       }
-      return;
-    }
-    this.previewG.lineStyle(2, 0xffffff, 0.35);
-    for (let i = 1; i < this.previewPoints.length; i += 2) {
-      const a = this.previewPoints[i - 1];
-      const b = this.previewPoints[i];
-      this.previewG.lineBetween(a.x, a.y, b.x, b.y);
-    }
-    const last = this.previewPoints[this.previewPoints.length - 1];
-    this.previewG.lineStyle(2, 0xffd166, 0.8);
-    this.previewG.strokeCircle(last.x, last.y, 6);
+      g.lineBetween(x-7*u,y,x+7*u,y);
+      g.lineBetween(x,y-7*u,x,y+7*u);
+      const rulerY = y-27*u;
+      g.lineBetween(x-2*AIM_CELL,rulerY,x+2*AIM_CELL,rulerY);
+      for (let i=-4; i<=4; i++) {
+        const tickX = x+i*AIM_CELL/2;
+        const tick = (i%2 === 0 ? 7 : 3)*u;
+        g.lineBetween(tickX,rulerY,tickX,rulerY-tick);
+      }
+    };
+    g.lineStyle(5*u,0x09182b,.96);
+    draw();
+    g.lineStyle(2.3*u,0xa2ffcd,1);
+    draw();
   }
 
   private playArt(id: string, clip: ClipName, oneShot: boolean): void {

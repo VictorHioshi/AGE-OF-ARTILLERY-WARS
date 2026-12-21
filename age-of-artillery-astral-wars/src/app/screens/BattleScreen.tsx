@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import Phaser from 'phaser';
 import { BattleScene } from '../../game/scene';
 import { BattleSim } from '../../game/combat/battle';
-import { dragShotAim, touchAimAt, type ShotAim } from '../../game/combat/aim-input';
+import { dragShotAim, type ShotAim } from '../../game/combat/aim-input';
 import { bridge, setBridgeZoom } from '../../game/bridge';
 import { onBattleMessage } from '../bus';
 import { getLesson } from '../../game/data/lessons';
@@ -129,7 +129,6 @@ export default function BattleScreen() {
   const completeLesson = useGame((s) => s.completeLesson);
   const closeLesson = useGame((s) => s.closeLesson);
   const activeLessonId = useGame((s) => s.activeLessonId);
-  const matchConfig = useGame((s) => s.battleConfig);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fullScreenRef = useRef<HTMLDivElement | null>(null);
@@ -137,11 +136,9 @@ export default function BattleScreen() {
   const grantedRef = useRef(false);
   const selectedShotRef = useRef<ShotKey>('s1');
   const firePointer = useRef<number | null>(null);
-  const instantFire = useRef(false);
   const movePointer = useRef<number | null>(null);
   const aimPointer = useRef<number | null>(null);
   const aimBaseline = useRef<(ShotAim & {x: number; y: number; worldPerPixel: number; mobileId: string; turn: number; dragging: boolean}) | null>(null);
-  const keyboardCharge = useRef(false);
   const [selectedShot, setSelectedShot] = useState<ShotKey>('s1');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
@@ -150,7 +147,7 @@ export default function BattleScreen() {
   const [fullScreen, setFullScreen] = useState(false);
   const [fullScreenError, setFullScreenError] = useState(false);
   const [followCamera, setFollowCamera] = useState(false);
-  const [grid, setGrid] = useState(true);
+  const [grid, setGrid] = useState(bridge.aimGrid);
   const [compare, setCompare] = useState(false);
   const [calibration, setCalibration] = useState<{title:string;rows:Array<{strength:number;shift:number|null}>} | null>(null);
   const toggleGrid = () => { bridge.aimGrid = !bridge.aimGrid; setGrid(bridge.aimGrid); };
@@ -203,7 +200,6 @@ export default function BattleScreen() {
     setCompare(false);
     setCalibration(null);
     setFollowCamera(false);
-    keyboardCharge.current = false;
     setSelectedShot('s1');
     bridge.previewWeapon = 's1';
     setControlsOpen(false);
@@ -279,13 +275,9 @@ export default function BattleScreen() {
         });
       }
     }
-    bridge.realPracticeGuide = sim.mode === 'training' && cfg.guideWithWind;
-    sim.previewEnabled = (st.settings.trajectoryHelp || bridge.realPracticeGuide) && (sim.mode === 'training' || sim.mode === 'lesson');
+    sim.previewEnabled = st.settings.trajectoryHelp;
     bridge.sim = sim;
     const phoneLayout = window.matchMedia(TOUCH_LAYOUT);
-    const syncGuide = () => { bridge.mobileShotGuide = phoneLayout.matches; };
-    syncGuide();
-    phoneLayout.addEventListener('change',syncGuide);
     const viewSize = () => {
       const rect = container.getBoundingClientRect();
       const ratio = rect.width / Math.max(1, rect.height);
@@ -319,9 +311,6 @@ export default function BattleScreen() {
 
     return () => {
       resize.disconnect();
-      phoneLayout.removeEventListener('change',syncGuide);
-      bridge.mobileShotGuide = false;
-      bridge.realPracticeGuide = false;
       game.destroy(true);
       bridge.sim = null;
       bridge.scene = null;
@@ -364,10 +353,7 @@ export default function BattleScreen() {
         case 'Digit2': setSelectedShot('s2'); sim.setPreviewShot('s2'); break;
         case 'Digit3': setSelectedShot('ss'); sim.setPreviewShot('ss'); break;
         case 'Space':
-          if (!e.repeat && canAct && firePointer.current === null) {
-            if (sim.mode === 'training') sim.fire(selectedShotRef.current);
-            else keyboardCharge.current = sim.beginCharge();
-          }
+          if (!e.repeat && canAct && firePointer.current === null && aimPointer.current === null) sim.fire(selectedShotRef.current);
           e.preventDefault(); break;
         case 'Enter': if (canAct) sim.manualEndTurn(); e.preventDefault(); break;
         default: break;
@@ -377,20 +363,14 @@ export default function BattleScreen() {
       const sim = bridge.sim;
       if (!sim) return;
       if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) sim.setMoveDir(0);
-      if (e.code === 'Space' && keyboardCharge.current) {
-        keyboardCharge.current = false;
-        sim.release(selectedShotRef.current);
-        e.preventDefault();
-      }
     };
     const cancelInputs = () => {
-      keyboardCharge.current = false;
-      firePointer.current = null;
+        firePointer.current = null;
       movePointer.current = null;
       aimPointer.current = null;
       const initial = aimBaseline.current;
       const sim = bridge.sim;
-      if (bridge.mobileShotGuide && initial && sim?.phase === 'aim' &&
+      if (initial && sim?.phase === 'aim' &&
           initial.turn === sim.turnIndex && initial.mobileId === sim.activeId) {
         sim.setFacing(initial.facing);
         sim.setAngle(initial.angle);
@@ -449,43 +429,27 @@ export default function BattleScreen() {
 
   const aimAtPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
     const player = sim?.activeMobile();
-    const scene = bridge.scene;
-    const canvas = gameRef.current?.canvas;
-    if (!player || !player.alive || player.isBot || !sim || sim.phase !== 'aim' || !scene || !canvas ||
-        firePointer.current !== null || keyboardCharge.current) return;
+    if (!player || !player.alive || player.isBot || !sim || sim.phase !== 'aim' || firePointer.current !== null) return;
     const baseline = aimBaseline.current;
-    if (bridge.mobileShotGuide) {
-      if (!baseline || baseline.mobileId !== player.id || baseline.turn !== sim.turnIndex) return;
-      const delta = {x:e.clientX-baseline.x,y:e.clientY-baseline.y};
-      baseline.dragging ||= Math.hypot(delta.x,delta.y) >= 5;
-      if (!baseline.dragging) return;
-      const next = dragShotAim(baseline,{
-        x: delta.x * baseline.worldPerPixel,
-        y: delta.y * baseline.worldPerPixel,
-      },player.config,player.facing);
-      if (next.facing !== player.facing || next.angle !== player.angle || next.power !== player.power) {
-            sim.setFacing(next.facing);
-        sim.setAngle(next.angle);
-        sim.setPower(next.power);
-        setHud(buildSnapshot(sim));
-      }
-      return;
+    if (!baseline || baseline.mobileId !== player.id || baseline.turn !== sim.turnIndex) return;
+    const delta = {x:e.clientX-baseline.x,y:e.clientY-baseline.y};
+    baseline.dragging ||= Math.hypot(delta.x,delta.y) >= 5;
+    if (!baseline.dragging) return;
+    const next = dragShotAim(baseline,{
+      x: delta.x * baseline.worldPerPixel,
+      y: delta.y * baseline.worldPerPixel,
+    },player.config,player.facing);
+    if (next.facing !== player.facing || next.angle !== player.angle || next.power !== player.power) {
+      sim.setFacing(next.facing);
+      sim.setAngle(next.angle);
+      sim.setPower(next.power);
+      setHud(buildSnapshot(sim));
     }
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const x = (e.clientX-rect.left)/rect.width;
-    const y = (e.clientY-rect.top)/rect.height;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return;
-    const aim = touchAimAt(player,scene.aimWorldAt(x,y));
-    if (!aim) return;
-    sim.setFacing(aim.facing);
-    sim.setAngle(aim.angle);
-    setHud(buildSnapshot(sim));
   };
 
   const aimStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !hud?.canAct || controlsOpen || aimPointer.current !== null ||
-        firePointer.current !== null || movePointer.current !== null || keyboardCharge.current) return;
+        firePointer.current !== null || movePointer.current !== null) return;
     const player = sim?.activeMobile();
     const box = gameRef.current?.canvas.getBoundingClientRect();
     if (!sim || !player || player.isBot || !box || e.clientX < box.left || e.clientX > box.right ||
@@ -498,13 +462,12 @@ export default function BattleScreen() {
     aimPointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     bridge.touchAim = true;
-    if (!bridge.mobileShotGuide) aimAtPointer(e);
   };
 
   const aimStop = (e: ReactPointerEvent<HTMLDivElement>, release: boolean) => {
     if (aimPointer.current !== e.pointerId) return;
     if (release) aimAtPointer(e);
-    else if (bridge.mobileShotGuide && sim?.phase === 'aim') {
+    else if (sim?.phase === 'aim') {
       const initial = aimBaseline.current;
       if (initial && initial.turn === sim.turnIndex && initial.mobileId === sim.activeId) {
         sim.setFacing(initial.facing);
@@ -530,24 +493,19 @@ export default function BattleScreen() {
     sim?.setMoveDir(0);
   };
   const fireStart = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || firePointer.current !== null || aimPointer.current !== null || keyboardCharge.current || !sim || !hud?.canAct) return;
-    const instant = bridge.mobileShotGuide || sim.mode === 'training';
-    if (!instant && !sim.beginCharge()) return;
-    instantFire.current = instant;
+    if (e.button !== 0 || firePointer.current !== null || aimPointer.current !== null || !sim || !hud?.canAct) return;
     firePointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const fireStop = (e: ReactPointerEvent<HTMLButtonElement>, cancel: boolean) => {
     if (firePointer.current !== e.pointerId) return;
     firePointer.current = null;
-    if (!sim || cancel || !hud?.canAct || sim.activeMobile()?.isBot) { sim?.cancelCharge(); return; }
-    if (instantFire.current) {
-      const box = e.currentTarget.getBoundingClientRect();
-      if (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) {
-        sim.fire(selectedShotRef.current);
-        setHud(buildSnapshot(sim));
-      }
-    } else sim.release(selectedShotRef.current);
+    if (!sim || cancel || !hud?.canAct || sim.activeMobile()?.isBot) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    if (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) {
+      sim.fire(selectedShotRef.current);
+      setHud(buildSnapshot(sim));
+    }
   };
 
   const itemButtons = (() => {
@@ -597,8 +555,6 @@ export default function BattleScreen() {
     </div>
   );
 
-  const guideWithWind = matchConfig.mode === 'training' && matchConfig.guideWithWind && !lesson;
-
   return (
     <div ref={fullScreenRef} className={`battle-screen${lesson ? ' battle-lesson' : ''}`}>
       <div ref={containerRef} className="battle-canvas"
@@ -629,18 +585,18 @@ export default function BattleScreen() {
             <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
-          {hud.canAct && hud.mode === 'training' && (
-            <div className="wind-compare-hint live-impact-hint" aria-label="Impacto previsto"
+          {hud.canAct && (
+            <div className="wind-compare-hint live-impact-hint" aria-label="Impacto previsto" title="Arrastra la mira azul. Pulsa Disparar cuando la cruz verde esté donde quieres."
               data-impact-x={bridge.liveImpact ? Math.round(bridge.liveImpact.x) : undefined}
               data-impact-y={bridge.liveImpact ? Math.round(bridge.liveImpact.y) : undefined}>
               {bridge.liveImpact ? (
                 <><strong>{bridge.liveImpact.direct ? 'Rival en la mira' : 'Impacto con viento'}</strong>
-                  {` · ${bridge.liveImpact.cells.toLocaleString('es-PE')} casillas`}
+                  {' · cruz verde'}
                   {compare && ` · Desvío: ${formatShift(bridge.windShift)}`}</>
               ) : 'Sin impacto previsto · Ajusta ángulo o potencia'}
             </div>
           )}
-          {hud.canAct && hud.mode !== 'training' && <div className="touch-aim-hint">Arrastra la mira azul · Suelta y dispara</div>}
+
           {hud.field && <div className="touch-field" title={hud.field.description}>{hud.field.name}</div>}
           {controlsOpen && (
             <div className="touch-extras-backdrop">
@@ -786,7 +742,7 @@ export default function BattleScreen() {
                 aria-label={`Potencia anterior ${Math.round(hud.prevPower)}%`}
                 style={{ left: `${hud.prevPower}%` }} />}
             </div>
-            <span className="touch-guide-label">{hud.mode === 'training' ? (compare ? 'Verde: con viento · Oro: sin viento' : 'Verde: impacto con viento') : guideWithWind ? 'Guía con viento' : 'Guía sin viento'}</span>
+            <span className="touch-guide-label">{compare ? 'Verde: con viento · Oro: sin viento' : 'Cruz verde: impacto'}</span>
             <span className="touch-rank" title="Bonus solo al dañar a un rival">
               {hud.shotBonus ? `${hud.shotBonus.label} +${hud.shotBonus.percent}%` : shotRank(hud.angle).label}
             </span>
@@ -838,7 +794,7 @@ export default function BattleScreen() {
                 onPointerUp={(e) => fireStop(e,false)}
                 onPointerCancel={(e) => fireStop(e,true)}
                 onLostPointerCapture={(e) => fireStop(e,true)}
-                onClick={(e) => { if (e.detail === 0 && hud.canAct && !keyboardCharge.current) sim?.fire(selectedShotRef.current); }}
+                onClick={(e) => { if (e.detail === 0 && hud.canAct) sim?.fire(selectedShotRef.current); }}
               >
                 Disparar
               </button>

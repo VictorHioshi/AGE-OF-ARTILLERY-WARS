@@ -34,18 +34,17 @@ export default function Settings() {
       </section>
 
       <section className="panel">
-        <h2>Ayudas de entrenamiento</h2>
+        <h2>Guía de disparo</h2>
         <label className="toggle-row">
           <input
             type="checkbox"
             checked={settings.trajectoryHelp}
             onChange={(e) => updateSettings({ trajectoryHelp: e.target.checked })}
           />
-          <span>Mostrar trayectoria en Entrenamiento y Academia</span>
+          <span>Mostrar el arco punteado</span>
         </label>
         <p className="muted">
-          En partidas competitivas (1 vs 1, 2 vs 2) la trayectoria nunca se muestra: la habilidad
-          de leer el viento es parte del juego.
+          La cruz verde muestra el impacto previsto con viento en todos los modos, aunque ocultes el arco.
         </p>
       </section>
 
@@ -58,7 +57,8 @@ export default function Settings() {
             <tr><td>Potencia manual</td><td>Q / E</td></tr>
             <tr><td>Cambiar orientación</td><td>F</td></tr>
             <tr><td>Seleccionar disparo</td><td>1 / 2 / 3</td></tr>
-            <tr><td>Cargar y disparar</td><td>Mantener Espacio y soltar</td></tr>
+            <tr><td>Apuntar con el ratón</td><td>Arrastrar en el campo</td></tr>
+            <tr><td>Disparar</td><td>Espacio o botón Disparar</td></tr>
             <tr><td>Terminar turno</td><td>Enter</td></tr>
           </tbody>
         </table>

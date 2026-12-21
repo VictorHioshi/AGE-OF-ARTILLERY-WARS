@@ -1213,7 +1213,7 @@ export class BattleSim {
   getTrajectoryPreview(mode: 'practice' | 'noWind' | 'compare' | 'live' = 'practice', practiceWind?: WindState): ShotSimulation | null {
     const m = this.activeMobile();
     if (!m || m.isBot || !m.alive || this.phase !== 'aim' ||
-        (mode === 'practice' && !this.previewEnabled) || ((mode === 'compare' || mode === 'live') && this.mode !== 'training')) return null;
+        (mode === 'practice' && !this.previewEnabled) || (mode === 'compare' && this.mode !== 'training')) return null;
     const shot = m.config.shots[this.previewShotId];
     const config = effectiveProjectile(m, shot);
     if (mode === 'live' && this.previewShotId === 'ss' && m.charge < (shot.ss?.charge ?? 3)) return null;

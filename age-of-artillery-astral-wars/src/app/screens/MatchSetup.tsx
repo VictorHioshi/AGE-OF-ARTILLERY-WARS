@@ -63,8 +63,7 @@ export default function MatchSetup() {
               <option value="map">Viento del mapa</option><option value="zero">Viento 0</option>
             </select>
           </label>
-          {practice && <label className="toggle-row"><input type="checkbox" checked={cfg.guideWithWind}
-            onChange={e => setCfg({guideWithWind: e.target.checked})}/> Trayectoria con viento</label>}
+          <p className="note">La cruz verde marca el impacto previsto con viento.</p>
         </div>
       </div>
       <div className="preflight-action"><button type="button" className="btn primary" onClick={() => navigate('loadout')}>Elegir Mobile y piloto</button></div>
