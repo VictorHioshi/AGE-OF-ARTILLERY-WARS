@@ -1,0 +1,89 @@
+# Pruebas
+
+## Comandos
+
+```bash
+npm test          # vitest, 34 pruebas automatizadas
+npm run build     # comprobación de tipos + build de producción
+npm run calibrate # regenera tablas de calibración con el motor
+```
+
+## Pruebas automatizadas (34)
+
+### Motor balístico (9)
+
+1. Velocidad inicial según ángulo, potencia y orientación.
+2. 45° alcanza más que 10° y 80°.
+3. Más potencia, más alcance.
+4. Viento a favor alarga; viento en contra acorta.
+5. Viento ascendente aumenta el tiempo de vuelo.
+6. Un proyectil ligero es más sensible al viento que uno pesado.
+7. Determinismo: misma configuración, mismo impacto.
+8. Submuestreo: no atraviesa una pared fina.
+9. Rebotes reales en el terreno.
+
+### Terreno (5)
+
+1. Cráteres cambian la colisión.
+2. Reconstrucción con `fillCircle`.
+3. Spawns apoyados en el terreno.
+4. Generación determinista por semilla.
+5. Límites de la rejilla.
+
+### Viento (4)
+
+1. Límites de intensidad y dirección.
+2. Empuje en la dirección correcta.
+3. Sensibilidad y ráfagas escalan la aceleración.
+4. Etiquetas coherentes.
+
+### Combate (10)
+
+1. Turno inicial del jugador.
+2. Disparo consume el turno y pasa el turno.
+3. SS requiere carga y se consume.
+4. Carga de potencia crece y se cancela.
+5. Objetos tácticos se consumen y limitan a uno por turno.
+6. Determinismo de viento y terreno con la misma semilla.
+7. Caída del mapa elimina y termina la partida.
+8. Entrenamiento: objetivo nunca actúa, vista previa habilitada.
+9. Lección fallida tras agotar intentos.
+10. Lección superada con un disparo calculado por el motor.
+
+### Bots (2)
+
+1. Un bot dispara usando el motor real.
+2. Partida completa entre bots termina con daño y victoria.
+
+### Gacha (4)
+
+1. Tasas suman 100.
+2. Pity UR garantizado a la 80.
+3. Pity SR+ en la décima.
+4. Invocación múltiple devuelve pilotos válidos y pity coherente.
+
+## Pruebas manuales realizadas (navegador headless)
+
+- Inicio renderiza lobby, retratos y mapas.
+- Partida de entrenamiento: terreno, mobiles, viento, trayectoria y disparo resuelven.
+- Hangar, pilotos, academia, laboratorio, invocación y misiones renderizan sin errores de consola.
+- Invocación ×1 descuenta gemas, actualiza pity e historial y muestra el resultado.
+- Persistencia en IndexedDB: el estado sobrevive a la recarga.
+
+## Limitaciones de las pruebas
+
+- El navegador headless ejecuta requestAnimationFrame a ~5 fps, así que la carga mantenida no se pudo medir con precisión en vivo; está cubierta por prueba unitaria.
+- No hay pruebas de Android, de audio ni de red.
+- No se ha jugado una partida completa humana contra bots en navegador; sí se han ejecutado partidas completas entre bots en pruebas.
+- El balance de los 12 mobiles no está validado estadísticamente.
+
+## Guía manual recomendada
+
+1. Entrenamiento: mover, girar, ajustar ángulo, cargar y disparar. Ver trayectoria.
+2. 1 vs 1 normal: ganar y perder; comprobar delay y SS.
+3. 2 vs 2: comprobar fuego aliado reducido y cola de turnos.
+4. Academia: lecciones 1, 4, 8, 13 y 17.
+5. Laboratorio: comparar viento 0 y 20; guardar referencia.
+6. Gacha: invocar ×10 con gemas suficientes y revisar pity.
+7. Ajustes: cambiar calidad y ayuda de trayectoria.
+8. Recargar la página y comprobar persistencia.

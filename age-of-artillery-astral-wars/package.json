@@ -1,0 +1,30 @@
+{
+  "name": "age-of-artillery-astral-wars",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Age of Artillery: Astral Wars — artillería estratégica por turnos con físicas balísticas reales",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "calibrate": "vite-node scripts/calibrate.ts"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.3.5",
+    "vite-node": "^3.1.0",
+    "vitest": "^3.1.1"
+  }
+}

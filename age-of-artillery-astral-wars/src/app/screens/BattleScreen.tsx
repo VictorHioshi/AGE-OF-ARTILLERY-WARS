@@ -1,0 +1,578 @@
+import { useEffect, useRef, useState } from 'react';
+import Phaser from 'phaser';
+import { BattleScene } from '../../game/scene';
+import { BattleSim } from '../../game/combat/battle';
+import { bridge, setBridgeZoom } from '../../game/bridge';
+import { onBattleMessage } from '../bus';
+import { getLesson } from '../../game/data/lessons';
+import { MOBILES } from '../../game/data/mobiles';
+import { PILOTS } from '../../game/data/pilots';
+import { getItem } from '../../game/data/items';
+import { LESSONS } from '../../game/data/lessons';
+import type { LessonConfig, PilotConfig } from '../../game/types';
+import { battleLoadoutItems, useGame } from '../store';
+import WindCompass from '../components/WindCompass';
+import PilotPortrait from '../components/PilotPortrait';
+
+type ShotKey = 's1' | 's2' | 'ss';
+
+interface HudSnapshot {
+  phase: string;
+  mode: string;
+  turnTime: number;
+  turnIndex: number;
+  wind: { strength: number; dir: number; gust: number };
+  prevWind: { strength: number; dir: number } | null;
+  queue: Array<{ id: string; name: string; team: number; nextAt: number; isBot: boolean }>;
+  activeName: string;
+  activeIsBot: boolean;
+  activeId: string | null;
+  angle: number;
+  power: number;
+  charge: number;
+  ssNeed: number;
+  shotsRemaining: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  statuses: string;
+  items: string[];
+  shotsFired: number;
+  playerTeam: number;
+  teamMobiles: Array<{ id: string; name: string; team: number; hp: number; maxHp: number; alive: boolean; shield: number }>;
+  lessonShots: number;
+  lessonResult: 'success' | 'fail' | null;
+  lessonMaxShots: number;
+  winnerTeam: number | null;
+  projectiles: number;
+  canAct: boolean;
+}
+
+function buildSnapshot(sim: BattleSim): HudSnapshot {
+  const active = sim.activeMobile();
+  const player = sim.playerMobile();
+  const lesson = sim.lesson;
+  const ss = player?.config.shots.ss;
+  return {
+    phase: sim.phase,
+    mode: sim.mode,
+    turnTime: sim.turnTime,
+    turnIndex: sim.turnIndex,
+    wind: { strength: sim.wind.strength, dir: sim.wind.dir, gust: sim.wind.gust },
+    prevWind: sim.prevWind ? { strength: sim.prevWind.strength, dir: sim.prevWind.dir } : null,
+    queue: sim.turnQueue(),
+    activeName: active?.config.name ?? '',
+    activeIsBot: !!active?.isBot,
+    activeId: sim.activeId,
+    angle: active?.angle ?? 0,
+    power: active?.power ?? 0,
+    charge: player?.charge ?? 0,
+    ssNeed: ss?.ss?.charge ?? 3,
+    shotsRemaining: sim.shotsRemaining,
+    hp: player?.hp ?? 0,
+    maxHp: player?.maxHp ?? 0,
+    shield: player?.shield ?? 0,
+    statuses: player ? sim.statusLabel(player) : '',
+    items: player?.items ?? [],
+    shotsFired: player?.shotsFired ?? 0,
+    playerTeam: player?.team ?? 0,
+    teamMobiles: sim.mobiles
+      .filter((m) => !m.isDummy)
+      .map((m) => ({
+        id: m.id, name: m.config.name, team: m.team,
+        hp: m.hp, maxHp: m.maxHp, alive: m.alive, shield: m.shield,
+      })),
+    lessonShots: sim.lessonShots,
+    lessonResult: sim.lessonResult,
+    lessonMaxShots: lesson?.goal.maxShots ?? 0,
+    winnerTeam: sim.winnerTeam,
+    projectiles: sim.projectiles.length,
+    canAct: sim.phase === 'aim' && !!active && !active.isBot,
+  };
+}
+
+function goalText(lesson: LessonConfig): string {
+  const g = lesson.goal;
+  switch (g.type) {
+    case 'hitTarget': return 'Daña al objetivo.';
+    case 'hitZone': return 'Haz impactar dentro de la zona marcada.';
+    case 'minDistance': return `Logra un disparo de al menos ${g.minPx} px.`;
+    case 'angleBand': return `Dispara entre ${g.band[0]}° y ${g.band[1]}° y acierta.`;
+    case 'carve': return `Destruye al menos ${g.minCells} celdas de terreno.`;
+    case 'fallTarget': return 'Haz que el objetivo caiga del mapa.';
+    case 'itemAndHit': return `Usa ${getItem(g.itemId).name} y acierta.`;
+    case 'protectAlly': return 'Daña al objetivo sin herir a tu aliado.';
+    default: return '';
+  }
+}
+
+export default function BattleScreen() {
+  const session = useGame((s) => s.battleSession);
+  const navigate = useGame((s) => s.navigate);
+  const startBattle = useGame((s) => s.startBattle);
+  const grantBattle = useGame((s) => s.grantBattle);
+  const completeLesson = useGame((s) => s.completeLesson);
+  const closeLesson = useGame((s) => s.closeLesson);
+  const activeLessonId = useGame((s) => s.activeLessonId);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const gameRef = useRef<Phaser.Game | null>(null);
+  const grantedRef = useRef(false);
+  const selectedShotRef = useRef<ShotKey>('s1');
+  const [selectedShot, setSelectedShot] = useState<ShotKey>('s1');
+  const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const [messages, setMessages] = useState<string[]>([]);
+  const [zoom, setZoomState] = useState(1);
+
+  useEffect(() => {
+    selectedShotRef.current = selectedShot;
+  }, [selectedShot]);
+
+  useEffect(() => {
+    const unsub = onBattleMessage((text) => {
+      setMessages((prev) => [...prev.slice(-2), text]);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    grantedRef.current = false;
+  }, [session]);
+
+  // Crea la simulación y el juego de Phaser. La escena es la única que llama sim.step().
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const st = useGame.getState();
+    const cfg = st.battleConfig;
+    const lesson = st.activeLessonId ? getLesson(st.activeLessonId) : null;
+    const items = battleLoadoutItems(st.loadout);
+    const seed = Math.floor(Math.random() * 1e9);
+    let sim: BattleSim;
+
+    if (lesson) {
+      sim = new BattleSim({
+        mapId: 'sakura',
+        seed: 1000 + lesson.index,
+        mode: 'lesson',
+        friendlyFire: 'half',
+        turnSeconds: 120,
+        lesson,
+        fixedWind: { ...lesson.wind, gust: 1 },
+        players: [{
+          mobileId: lesson.mobileId,
+          team: 0,
+          pilotId: st.selectedPilotId,
+          isBot: false,
+          items: [...items, ...(lesson.items ?? [])],
+          spawnIndex: 0,
+        }],
+      });
+    } else {
+      const botPool = MOBILES.map((m) => m.id).filter((id) => id !== st.selectedMobileId);
+      const bot = (team: number, spawnIndex: number) => ({
+        mobileId: botPool[Math.floor(Math.random() * botPool.length)],
+        team,
+        pilotId: PILOTS[Math.floor(Math.random() * PILOTS.length)].id,
+        isBot: true,
+        difficulty: cfg.difficulty,
+        items: ['heal', 'heal', 'shield', 'double', 'windscreen'],
+        spawnIndex,
+      });
+      const player = {
+        mobileId: st.selectedMobileId,
+        team: 0,
+        pilotId: st.selectedPilotId,
+        isBot: false,
+        items,
+        spawnIndex: 0,
+      };
+      if (cfg.mode === 'training') {
+        sim = new BattleSim({
+          mapId: cfg.mapId, seed, mode: 'training', friendlyFire: 'none',
+          turnSeconds: 3600, players: [player],
+        });
+      } else if (cfg.mode === '2v2') {
+        sim = new BattleSim({
+          mapId: cfg.mapId, seed, mode: 'team', friendlyFire: 'half',
+          turnSeconds: 30,
+          players: [player, bot(0, 1), bot(1, 2), bot(1, 3)],
+        });
+      } else {
+        sim = new BattleSim({
+          mapId: cfg.mapId, seed, mode: 'solo', friendlyFire: 'none',
+          turnSeconds: 30, players: [player, bot(1, 1)],
+        });
+      }
+    }
+    sim.previewEnabled = st.settings.trajectoryHelp && (sim.mode === 'training' || sim.mode === 'lesson');
+    bridge.sim = sim;
+    bridge.zoom = 1;
+    setZoomState(1);
+
+    const game = new Phaser.Game({
+      type: Phaser.AUTO,
+      parent: container,
+      width: 1920,
+      height: 1080,
+      backgroundColor: '#0a0718',
+      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+      scene: [BattleScene],
+      render: { antialias: true },
+    });
+    gameRef.current = game;
+
+    return () => {
+      game.destroy(true);
+      bridge.sim = null;
+      bridge.scene = null;
+      gameRef.current = null;
+      setHud(null);
+    };
+    // La sesión cambia para forzar una partida nueva.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
+
+  // Sondeo del estado para el HUD (la simulación corre a paso fijo en la escena).
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const sim = bridge.sim;
+      if (sim) setHud(buildSnapshot(sim));
+    }, 60);
+    return () => window.clearInterval(id);
+  }, [session]);
+
+  // Controles de teclado.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const sim = bridge.sim;
+      if (!sim) return;
+      const active = sim.activeMobile();
+      const canAct = sim.phase === 'aim' && !!active && !active.isBot;
+      switch (e.code) {
+        case 'ArrowLeft': if (canAct) sim.setMoveDir(-1); e.preventDefault(); break;
+        case 'ArrowRight': if (canAct) sim.setMoveDir(1); e.preventDefault(); break;
+        case 'KeyA': if (canAct) sim.setMoveDir(-1); break;
+        case 'KeyD': if (canAct) sim.setMoveDir(1); break;
+        case 'ArrowUp': case 'KeyW': if (canAct) sim.adjustAngle(1); e.preventDefault(); break;
+        case 'ArrowDown': case 'KeyS': if (canAct) sim.adjustAngle(-1); e.preventDefault(); break;
+        case 'KeyQ': if (canAct && active) sim.setPower(active.power - 5); break;
+        case 'KeyE': if (canAct && active) sim.setPower(active.power + 5); break;
+        case 'KeyF': sim.setFacing(); break;
+        case 'Digit1': setSelectedShot('s1'); sim.setPreviewShot('s1'); break;
+        case 'Digit2': setSelectedShot('s2'); sim.setPreviewShot('s2'); break;
+        case 'Digit3': setSelectedShot('ss'); sim.setPreviewShot('ss'); break;
+        case 'Space': if (!e.repeat && canAct) sim.beginCharge(); e.preventDefault(); break;
+        case 'Enter': if (canAct) sim.manualEndTurn(); e.preventDefault(); break;
+        default: break;
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      const sim = bridge.sim;
+      if (!sim) return;
+      if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) sim.setMoveDir(0);
+      if (e.code === 'Space') {
+        sim.release(selectedShotRef.current);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, [session]);
+
+  // Recompensas y progreso (una sola vez por sesión).
+  useEffect(() => {
+    if (grantedRef.current || !bridge.sim) return;
+    const sim = bridge.sim;
+    if (sim.mode === 'lesson' && sim.lessonResult) {
+      grantedRef.current = true;
+      completeLesson((sim.lesson as LessonConfig).id, sim.lessonResult === 'success');
+    } else if ((sim.mode === 'solo' || sim.mode === 'team') && sim.phase === 'over') {
+      grantedRef.current = true;
+      const player = sim.playerMobile();
+      const win = sim.winnerTeam !== null && player !== null && sim.winnerTeam === player.team;
+      grantBattle(win, player?.shotsFired ?? 0);
+    }
+  }, [hud?.phase, hud?.lessonResult, completeLesson, grantBattle]);
+
+  const lesson = activeLessonId ? getLesson(activeLessonId) : null;
+  const sim = bridge.sim;
+  const pilot: PilotConfig | null = sim?.playerMobile()?.pilotId
+    ? PILOTS.find((p) => p.id === sim.playerMobile()?.pilotId) ?? null
+    : null;
+
+  const applyZoom = (z: number) => {
+    setZoomState(z);
+    setBridgeZoom(z);
+  };
+
+  const selectShot = (key: ShotKey) => {
+    setSelectedShot(key);
+    bridge.sim?.setPreviewShot(key);
+  };
+
+  const itemButtons = (() => {
+    const counts = new Map<string, number>();
+    for (const id of hud?.items ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return [...counts.entries()];
+  })();
+
+  const showBattleResult = !!hud && hud.phase === 'over' && (hud.mode === 'solo' || hud.mode === 'team');
+  const showLessonResult = !!hud && hud.lessonResult !== null && hud.mode === 'lesson';
+  const playerWin = !!hud && hud.winnerTeam !== null && hud.winnerTeam === hud.playerTeam;
+
+  return (
+    <div className="battle-screen">
+      <div ref={containerRef} className="battle-canvas" />
+
+      {hud && (
+        <div className="hud">
+          <div className="hud-top-left">
+            <div className="panel queue-panel">
+              <div className="panel-label">Orden de turnos</div>
+              <div className="queue">
+                {hud.queue.slice(0, 6).map((q) => (
+                  <div
+                    key={q.id}
+                    className={`queue-chip${q.id === hud.activeId ? ' active' : ''}${q.team === hud.playerTeam ? ' ally' : ' enemy'}`}
+                  >
+                    <span>{q.name}</span>
+                    <small>{q.isBot ? ' · bot' : ''}</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="panel teams-panel">
+              <div className="panel-label">Mobiles</div>
+              {hud.teamMobiles.map((m) => (
+                <div key={m.id} className={`team-row${m.alive ? '' : ' dead'}${m.team === hud.playerTeam ? ' ally' : ' enemy'}`}>
+                  <span className="team-name">{m.name}</span>
+                  <div className="mini-bar">
+                    <div className="mini-fill" style={{ width: `${Math.max(0, (m.hp / m.maxHp) * 100)}%` }} />
+                    {m.shield > 0 && <div className="mini-shield" style={{ width: `${Math.min(100, (m.shield / m.maxHp) * 100)}%` }} />}
+                  </div>
+                  <small>{Math.round(m.hp)}</small>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="hud-top-center">
+            <WindCompass wind={hud.wind} prev={hud.prevWind} />
+            <div className="wind-caption">
+              {`Viento ${hud.wind.strength} · ${hud.wind.dir}°`}
+            </div>
+          </div>
+
+          <div className="hud-top-right">
+            <div className="panel timer-panel">
+              <span className="timer-label">{hud.mode === 'training' ? '∞' : `${Math.max(0, Math.ceil(hud.turnTime))}s`}</span>
+              <span className="timer-sub">{hud.phase === 'flying' ? 'Proyectil en vuelo' : hud.activeIsBot ? 'Turno del bot' : `Turno ${hud.turnIndex}`}</span>
+            </div>
+            <div className="zoom-controls">
+              {[1, 1.25, 1.5].map((z) => (
+                <button key={z} className={zoom === z ? 'active' : ''} onClick={() => applyZoom(z)}>
+                  {z}x
+                </button>
+              ))}
+            </div>
+            <button className="btn small" onClick={() => { closeLesson(); navigate('home'); }}>Salir</button>
+          </div>
+
+          <div className="hud-bottom-left panel">
+            <div className="control-row">
+              <button className="hold-btn" disabled={!hud.canAct}
+                onPointerDown={() => sim?.setMoveDir(-1)}
+                onPointerUp={() => sim?.setMoveDir(0)}
+                onPointerLeave={() => sim?.setMoveDir(0)}
+              >◀</button>
+              <button className="hold-btn" disabled={!hud.canAct}
+                onPointerDown={() => sim?.setMoveDir(1)}
+                onPointerUp={() => sim?.setMoveDir(0)}
+                onPointerLeave={() => sim?.setMoveDir(0)}
+              >▶</button>
+              <button className="btn small" disabled={!hud.canAct} onClick={() => sim?.setFacing()}>Girar</button>
+            </div>
+            <div className="control-row">
+              <button className="hold-btn" disabled={!hud.canAct}
+                onPointerDown={() => sim?.adjustAngle(1)}
+                onPointerUp={() => undefined}
+              >▲</button>
+              <span className="readout">{Math.round(hud.angle)}°</span>
+              <button className="hold-btn" disabled={!hud.canAct}
+                onPointerDown={() => sim?.adjustAngle(-1)}
+                onPointerUp={() => undefined}
+              >▼</button>
+            </div>
+          </div>
+
+          <div className="hud-bottom-center panel">
+            <div className="power-label">
+              <span>Potencia</span>
+              <strong>{Math.round(hud.power)}%</strong>
+            </div>
+            <div className="power-bar">
+              <div className="power-fill" style={{ width: `${hud.power}%` }} />
+            </div>
+            <div className="shot-meta">
+              <span>Anterior: {sim?.playerMobile()?.prevAngle ?? '—'}° · {sim?.playerMobile()?.prevPower ?? '—'}%</span>
+              <span>Disparos restantes: {hud.shotsRemaining}</span>
+            </div>
+          </div>
+
+          <div className="hud-bottom-right panel">
+            <div className="shot-row">
+              {(['s1', 's2', 'ss'] as ShotKey[]).map((key) => {
+                const shot = sim?.playerMobile()?.config.shots[key];
+                const disabled = !hud.canAct || (key === 'ss' && hud.charge < hud.ssNeed);
+                return (
+                  <button
+                    key={key}
+                    className={`shot-btn${selectedShot === key ? ' selected' : ''}`}
+                    disabled={disabled}
+                    onClick={() => selectShot(key)}
+                    title={shot?.desc}
+                  >
+                    <strong>{key === 'ss' ? 'SS' : key.toUpperCase()}</strong>
+                    <small>{shot?.name ?? ''}</small>
+                    {key === 'ss' && <em>{hud.charge}/{hud.ssNeed}</em>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="item-row">
+              {itemButtons.map(([id, count]) => (
+                <button key={id} className="item-btn" disabled={!hud.canAct}
+                  onClick={() => sim?.useItem(id)} title={getItem(id).desc}>
+                  {getItem(id).icon} · {count}
+                </button>
+              ))}
+            </div>
+            <div className="fire-row">
+              <button
+                className="fire-btn"
+                disabled={!hud.canAct}
+                onPointerDown={() => sim?.beginCharge()}
+                onPointerUp={() => sim?.release(selectedShot)}
+                onPointerCancel={() => sim?.release(selectedShot)}
+              >
+                Disparar
+              </button>
+              <button className="btn small" disabled={!hud.canAct} onClick={() => sim?.manualEndTurn()}>
+                Terminar turno
+              </button>
+            </div>
+          </div>
+
+          <div className="hud-status panel">
+            <div className="status-head">
+              <span>{sim?.playerMobile()?.config.name ?? ''}</span>
+              <small>{hud.statuses}</small>
+            </div>
+            <div className="hp-bar">
+              <div className="hp-fill" style={{ width: `${Math.max(0, (hud.hp / hud.maxHp) * 100)}%` }} />
+              {hud.shield > 0 && <div className="hp-shield" style={{ width: `${Math.min(100, (hud.shield / hud.maxHp) * 100)}%` }} />}
+            </div>
+            <div className="status-meta">
+              <span>{Math.round(hud.hp)} / {hud.maxHp}</span>
+              {hud.shield > 0 && <span>Escudo {Math.round(hud.shield)}</span>}
+              <span>Disparos: {hud.shotsFired}</span>
+            </div>
+          </div>
+
+          {lesson && hud.lessonResult === null && (
+            <div className="panel lesson-panel">
+              <div className="lesson-title">{lesson.title}</div>
+              <div className="lesson-goal">{goalText(lesson)}</div>
+              <div className="lesson-progress">
+                Intentos: {hud.lessonShots} / {hud.lessonMaxShots}
+              </div>
+              <details>
+                <summary>Teoría y pista</summary>
+                <p>{lesson.theory[0]}</p>
+                <p className="hint">{lesson.hint}</p>
+              </details>
+            </div>
+          )}
+
+          {pilot && (
+            <div className="hud-pilot">
+              <PilotPortrait pilot={pilot} size={72} />
+            </div>
+          )}
+
+          <div className="hud-log">
+            {messages.slice(-2).map((m, i) => <div key={`${i}-${m}`}>{m}</div>)}
+          </div>
+        </div>
+      )}
+
+      {showBattleResult && (
+        <div className="overlay">
+          <div className="result-card">
+            <h2>{playerWin ? 'Victoria' : 'Derrota'}</h2>
+            <p className="result-sub">
+              {playerWin
+                ? 'El escuadrón rival quedó fuera de combate. La física estaba de tu lado.'
+                : 'Tu mobile fue destruido. Ajusta el ángulo, compensa el viento y vuelve a intentarlo.'}
+            </p>
+            <div className="reward-line">
+              <span>+{playerWin ? 120 : 40} monedas</span>
+              <span>+{playerWin ? 80 : 30} XP</span>
+              <span>+{playerWin ? 10 : 3} gemas</span>
+            </div>
+            <div className="result-actions">
+              <button className="btn primary" onClick={() => { navigate('home'); }}>Lobby</button>
+              <button className="btn" onClick={() => startBattle()}>Revancha</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showLessonResult && lesson && (
+        <div className="overlay">
+          <div className="result-card">
+            <h2>{hud?.lessonResult === 'success' ? 'Lección superada' : 'Lección no superada'}</h2>
+            <p className="result-sub">
+              {hud?.lessonResult === 'success'
+                ? 'Demostraste el principio y el motor verificó el impacto.'
+                : 'Revisa la teoría y la pista; el ejercicio se puede repetir sin penalización.'}
+            </p>
+            <ul className="theory-list">
+              {lesson.theory.map((t) => <li key={t}>{t}</li>)}
+            </ul>
+            <div className="result-actions">
+              <button className="btn" onClick={() => startBattle()}>Repetir</button>
+              {LESSONS[lesson.index] && (
+                <button className="btn primary" onClick={() => {
+                  const next = LESSONS[lesson.index];
+                  closeLesson();
+                  useGame.getState().openLesson(next.id);
+                }}>
+                  Siguiente lección
+                </button>
+              )}
+              <button className="btn" onClick={() => { closeLesson(); navigate('academy'); }}>Academia</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {hud && hud.mode === 'training' && hud.lessonResult === null && (
+        <div className="training-note panel">
+          Entrenamiento: objetivo infinito, trayectoria visible y sin límite de tiempo.
+        </div>
+      )}
+
+      {hud && hud.mode === 'training' && (
+        <div className="hud-projectiles">
+          Proyectiles en vuelo: {hud.projectiles}
+        </div>
+      )}
+    </div>
+  );
+}

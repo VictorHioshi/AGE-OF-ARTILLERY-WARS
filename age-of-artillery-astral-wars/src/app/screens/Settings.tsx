@@ -1,0 +1,89 @@
+import { useGame } from '../store';
+import type { SettingsState } from '../store';
+
+const QUALITY: Array<{ id: SettingsState['quality']; label: string; desc: string }> = [
+  { id: 'low', label: 'Baja', desc: 'Menos partículas y efectos' },
+  { id: 'medium', label: 'Media', desc: 'Equilibrio' },
+  { id: 'high', label: 'Alta', desc: 'Más partículas y estelas' },
+];
+
+export default function Settings() {
+  const settings = useGame((s) => s.settings);
+  const updateSettings = useGame((s) => s.updateSettings);
+  const resetProgress = useGame((s) => s.resetProgress);
+  const navigate = useGame((s) => s.navigate);
+
+  return (
+    <div className="settings-page">
+      <section className="panel">
+        <h2>Gráficos</h2>
+        <div className="settings-grid">
+          {QUALITY.map((q) => (
+            <button
+              key={q.id}
+              className={`settings-card${settings.quality === q.id ? ' selected' : ''}`}
+              onClick={() => updateSettings({ quality: q.id })}
+            >
+              <strong>{q.label}</strong>
+              <span>{q.desc}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted">La calidad afecta la cantidad de chispas y partículas ambientales del combate.</p>
+      </section>
+
+      <section className="panel">
+        <h2>Ayudas de entrenamiento</h2>
+        <label className="toggle-row">
+          <input
+            type="checkbox"
+            checked={settings.trajectoryHelp}
+            onChange={(e) => updateSettings({ trajectoryHelp: e.target.checked })}
+          />
+          <span>Mostrar trayectoria en Entrenamiento y Academia</span>
+        </label>
+        <p className="muted">
+          En partidas competitivas (1 vs 1, 2 vs 2) la trayectoria nunca se muestra: la habilidad
+          de leer el viento es parte del juego.
+        </p>
+      </section>
+
+      <section className="panel">
+        <h2>Controles</h2>
+        <table className="controls-table">
+          <tbody>
+            <tr><td>Moverse</td><td>A / D o ← / →</td></tr>
+            <tr><td>Ángulo</td><td>↑ / ↓ o W / S</td></tr>
+            <tr><td>Potencia manual</td><td>Q / E</td></tr>
+            <tr><td>Cambiar orientación</td><td>F</td></tr>
+            <tr><td>Seleccionar disparo</td><td>1 / 2 / 3</td></tr>
+            <tr><td>Cargar y disparar</td><td>Mantener Espacio y soltar</td></tr>
+            <tr><td>Terminar turno</td><td>Enter</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section className="panel">
+        <h2>Datos y sistema</h2>
+        <p className="muted">
+          El progreso se guarda en IndexedDB en este dispositivo. El sistema de audio (música, efectos
+          y voces) está pendiente de implementación; los ajustes de volumen se habilitarán con el gestor
+          de audio de la Fase B.
+        </p>
+        <div className="result-actions">
+          <button
+            className="btn danger"
+            onClick={() => {
+              if (window.confirm('Esto borra pilotos, gacha, progreso y misiones. ¿Continuar?')) {
+                resetProgress();
+                navigate('home');
+              }
+            }}
+          >
+            Reiniciar progreso
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
