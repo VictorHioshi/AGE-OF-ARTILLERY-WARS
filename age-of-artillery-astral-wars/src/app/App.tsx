@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useGame } from './store';
 import { bridge } from '../game/bridge';
+import MatchSetup, { MatchLoadout } from './screens/MatchSetup';
 import Header from './components/Header';
 import Home from './screens/Home';
 import BattleScreen from './screens/BattleScreen';
@@ -27,10 +28,14 @@ export default function App() {
     bridge.quality = quality;
   }, [quality]);
 
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
+
   if (screen === 'battle') return <BattleScreen />;
 
   let content: ReactNode;
   switch (screen) {
+    case 'prepare': content = <MatchSetup />; break;
+    case 'loadout': content = <MatchLoadout />; break;
     case 'hangar': content = <Hangar />; break;
     case 'pilots': content = <Pilots />; break;
     case 'mobiles': content = <MobilesScreen />; break;

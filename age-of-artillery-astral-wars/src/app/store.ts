@@ -9,7 +9,7 @@ import { MISSION_DEFS, emptyMissionProgress, todayKey } from '../game/data/missi
 import { MULTI_COST, SINGLE_COST, summon, type PullResult } from '../services/gacha';
 
 export type Screen =
-  | 'home' | 'battle' | 'hangar' | 'pilots' | 'mobiles'
+  | 'home' | 'prepare' | 'loadout' | 'battle' | 'hangar' | 'pilots' | 'mobiles'
   | 'academy' | 'lab' | 'gacha' | 'missions' | 'settings';
 
 export type BattleMode = 'training' | '1v1' | '2v2';

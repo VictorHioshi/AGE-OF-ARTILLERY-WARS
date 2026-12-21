@@ -1298,3 +1298,84 @@ img.mobile-portrait, img.pilot-portrait { object-fit: contain; }
   color: #baffd8; border: 1px solid #64dbad73; max-width: calc(100% - 18px);
   overflow: hidden; text-overflow: ellipsis;
 }
+
+/* Astral command deck: the lobby is navigation, never match settings. */
+.astral-topbar { justify-content: space-between; }
+.astral-brand {
+  padding: 0; border: 0; background: transparent; color: var(--text); text-align: left;
+}
+.astral-brand .brand-mark { background: #122836; color: #bbfff0; border-color: #9cf5de65; box-shadow: none; }
+.astral-player, .astral-wallet, .astral-section-tabs { display: flex; align-items: center; gap: 8px; }
+.astral-player { margin-inline-start: auto; }
+.astral-profile-name { color: var(--muted); font-size: .82rem; }
+.astral-player .btn, .astral-section-tabs button { min-height: 44px; }
+.astral-menu .hero {
+  grid-template-columns: 1.1fr 1fr; align-items: center;
+  background: radial-gradient(ellipse at 80% 56%,#29234e,#101629 67%,#0b1422);
+  padding: clamp(18px,4.5vw,60px); border-color: #7083a75c;
+}
+.astral-menu .hero-text h1 { font-size: clamp(2.5rem,7vw,6.4rem); line-height: .96; }
+.astral-menu .hero-text h1 em { font-style: normal; }
+.astral-menu .hero-art { display: block; }
+.astral-menu .hero-text p { font-size: 1rem; }
+.astral-destinations { display: grid; gap: 10px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.astral-destination {
+  display: flex; align-items: center; min-height: 76px; text-align: left; gap: 12px; padding: 12px;
+  color: var(--text); border: 1px solid #63769b55; border-radius: 12px; background: #111829; cursor: pointer;
+}
+.astral-destination:hover { border-color: #a1ead4; background: #162439; }
+.astral-destination svg { width: 24px; height: 24px; flex: 0 0 24px; color: #9cebd6; }
+.astral-destination strong, .astral-destination small { display: block; }
+.astral-destination small, .match-context { color: var(--muted); }
+.astral-preflight { width: min(880px,100%); margin: auto; display: grid; gap: 12px; }
+.preflight-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.preflight-head h1 { margin: 0; font-size: clamp(1.6rem,4vw,2.7rem); }
+.preflight-layout { display: grid; grid-template-columns: 1.08fr 1fr; gap: 12px; }
+.preflight-field, .preflight-rules, .astral-loadout { min-width: 0; padding: clamp(12px,2vw,22px); }
+.astral-map-banner {
+  position: relative; isolation: isolate; min-height: 120px; padding: 14px; border-radius: 10px;
+  display: grid; align-items: end; overflow: hidden; border: 1px solid #8193b477;
+}
+.astral-map-banner svg { z-index: -1; position: absolute; width: 100%; height: 100%; inset: 0; }
+.astral-map-banner div { justify-self: start; padding: 5px 10px; background: #090e22e6; border-radius: 7px; }
+.astral-map-banner strong, .astral-map-banner span { display: block; }
+.astral-map-banner span { color: #ded9ef; font-size: .85rem; }
+.preflight-select { display: grid; gap: 5px; margin-block: 10px; font-weight: 600; }
+.preflight-select select {
+  width: 100%; min-height: 44px; padding: 7px 10px; color: var(--text);
+  background: #15172c; border: 1px solid var(--border); border-radius: 8px; font: inherit;
+}
+.preflight-field label.toggle-row, .preflight-rules label.toggle-row { min-height: 42px; }
+.flight-modes { display: flex; gap: 7px; flex-wrap: wrap; }
+.flight-modes button, .preflight-head .btn, .preflight-action .btn { min-height: 44px; }
+.preflight-action { display: flex; justify-content: end; }
+.astral-loadout { display: grid; gap: 14px; }
+.astral-loadout .picker-mobile { min-height: 53px; padding-inline: 8px; }
+.astral-loadout .picker-mobile strong { font-size: .88rem; }
+.astral-loadout .picker-mobile small, .astral-loadout .picker-shots { font-size: .78rem; }
+.astral-loadout .picker-switch .btn { min-height: 44px; }
+button:focus-visible, select:focus-visible { outline: 2px solid #b9f9ee; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .astral-profile-name { display: none; }
+  .astral-destinations { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .astral-topbar .astral-section-tabs { order: 3; flex-basis: 100%; }
+}
+@media (max-width: 560px) {
+  .astral-menu .hero { grid-template-columns: 1fr; gap: 10px; }
+  .astral-menu .hero-art { order: 0; }
+  .astral-menu .hero-actions .btn:first-child { flex-basis: auto; }
+  .astral-menu .hero-art { min-height: 150px; }
+  .astral-brand .brand-text small { display: none; }
+  .astral-wallet { font-size: .8rem; gap: 4px; }
+  .preflight-layout { grid-template-columns: 1fr; }
+  .preflight-action .btn { width: 100%; }
+}
+@media (max-height: 550px) and (min-width: 620px) and (max-width: 1050px) {
+  .astral-menu .hero { padding: 12px 18px; gap: 8px; }
+  .astral-menu .hero-art { min-height: 148px; }
+  .astral-menu .hero-actions { margin: 8px 0 0; }
+  .astral-destination { min-height: 61px; padding: 7px; gap: 6px; }
+  .astral-menu { gap: 10px; }
+  .astral-topbar + .app-main { padding-top: 8px; padding-bottom: 16px; }
+  .astral-loadout .picker-mobiles { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
