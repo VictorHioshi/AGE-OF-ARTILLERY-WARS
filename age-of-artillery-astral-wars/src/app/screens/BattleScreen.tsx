@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import Phaser from 'phaser';
 import { BattleScene } from '../../game/scene';
 import { BattleSim } from '../../game/combat/battle';
+import { touchAimAt } from '../../game/combat/aim-input';
 import { bridge, setBridgeZoom } from '../../game/bridge';
 import { onBattleMessage } from '../bus';
 import { getLesson } from '../../game/data/lessons';
@@ -30,6 +31,8 @@ interface HudSnapshot {
   activeId: string | null;
   angle: number;
   power: number;
+  prevAngle: number | null;
+  prevPower: number | null;
   charge: number;
   ssNeed: number;
   shotsRemaining: number;
@@ -65,8 +68,10 @@ function buildSnapshot(sim: BattleSim): HudSnapshot {
     activeName: active?.config.name ?? '',
     activeIsBot: !!active?.isBot,
     activeId: sim.activeId,
-    angle: active?.angle ?? 0,
-    power: active?.power ?? 0,
+    angle: player?.angle ?? 0,
+    power: player?.power ?? 0,
+    prevAngle: player?.prevAngle ?? null,
+    prevPower: player?.prevPower ?? null,
     charge: player?.charge ?? 0,
     ssNeed: ss?.ss?.charge ?? 3,
     shotsRemaining: sim.shotsRemaining,
@@ -117,17 +122,44 @@ export default function BattleScreen() {
   const activeLessonId = useGame((s) => s.activeLessonId);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const fullScreenRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const grantedRef = useRef(false);
   const selectedShotRef = useRef<ShotKey>('s1');
   const firePointer = useRef<number | null>(null);
   const movePointer = useRef<number | null>(null);
+  const aimPointer = useRef<number | null>(null);
   const keyboardCharge = useRef(false);
   const [selectedShot, setSelectedShot] = useState<ShotKey>('s1');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [zoom, setZoomState] = useState(1);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [fullScreenError, setFullScreenError] = useState(false);
+  const [followCamera, setFollowCamera] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setFullScreen(document.fullscreenElement === fullScreenRef.current);
+    document.addEventListener('fullscreenchange',sync);
+    return () => document.removeEventListener('fullscreenchange',sync);
+  },[]);
+
+  const toggleFullScreen = async () => {
+    setFullScreenError(false);
+    try {
+      if (document.fullscreenElement === fullScreenRef.current) await document.exitFullscreen();
+      else if (fullScreenRef.current?.requestFullscreen) await fullScreenRef.current.requestFullscreen();
+      else setFullScreenError(true);
+    } catch {
+      setFullScreenError(true);
+    }
+  };
+
+  const toggleFollow = () => {
+    bridge.followCamera = !bridge.followCamera;
+    setFollowCamera(bridge.followCamera);
+  };
 
   useEffect(() => {
     selectedShotRef.current = selectedShot;
@@ -144,6 +176,10 @@ export default function BattleScreen() {
     grantedRef.current = false;
     firePointer.current = null;
     movePointer.current = null;
+    aimPointer.current = null;
+    bridge.touchAim = false;
+    bridge.followCamera = false;
+    setFollowCamera(false);
     keyboardCharge.current = false;
     setSelectedShot('s1');
     setControlsOpen(false);
@@ -225,7 +261,7 @@ export default function BattleScreen() {
       if (ratio > 16/9) return { width: 1920, height: Math.max(410, Math.round(1920 / ratio)) };
       return { width: Math.min(1920, Math.max(960, Math.round(1080 * ratio))), height: 1080 };
     };
-    const initialZoom = phoneLayout.matches ? 1.25 : 1;
+    const initialZoom = 1;
     bridge.zoom = initialZoom;
     setZoomState(initialZoom);
 
@@ -254,6 +290,7 @@ export default function BattleScreen() {
       game.destroy(true);
       bridge.sim = null;
       bridge.scene = null;
+      bridge.touchAim = false;
       gameRef.current = null;
       setHud(null);
     };
@@ -310,6 +347,8 @@ export default function BattleScreen() {
       keyboardCharge.current = false;
       firePointer.current = null;
       movePointer.current = null;
+      aimPointer.current = null;
+      bridge.touchAim = false;
       bridge.sim?.cancelCharge();
       bridge.sim?.setMoveDir(0);
     };
@@ -358,8 +397,42 @@ export default function BattleScreen() {
     bridge.sim?.setPreviewShot(key);
   };
 
+  const aimAtPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const player = sim?.activeMobile();
+    const scene = bridge.scene;
+    const canvas = gameRef.current?.canvas;
+    if (!player || !player.alive || player.isBot || !sim || sim.phase !== 'aim' || !scene || !canvas ||
+        firePointer.current !== null || keyboardCharge.current) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = (e.clientX-rect.left)/rect.width;
+    const y = (e.clientY-rect.top)/rect.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    const aim = touchAimAt(player,scene.aimWorldAt(x,y));
+    if (!aim) return;
+    sim.setFacing(aim.facing);
+    sim.setAngle(aim.angle);
+    setHud(buildSnapshot(sim));
+  };
+
+  const aimStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !hud?.canAct || controlsOpen || aimPointer.current !== null ||
+        firePointer.current !== null || movePointer.current !== null || keyboardCharge.current) return;
+    aimPointer.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    bridge.touchAim = true;
+    aimAtPointer(e);
+  };
+
+  const aimStop = (e: ReactPointerEvent<HTMLDivElement>, release: boolean) => {
+    if (aimPointer.current !== e.pointerId) return;
+    if (release) aimAtPointer(e);
+    aimPointer.current = null;
+    bridge.touchAim = false;
+  };
+
   const moveStart = (e: ReactPointerEvent<HTMLButtonElement>, dir: -1 | 1) => {
-    if (e.button !== 0 || !hud?.canAct || movePointer.current !== null) return;
+    if (e.button !== 0 || !hud?.canAct || movePointer.current !== null || aimPointer.current !== null) return;
     movePointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     sim?.setMoveDir(dir);
@@ -392,8 +465,15 @@ export default function BattleScreen() {
   const playerWin = !!hud && hud.winnerTeam !== null && hud.winnerTeam === hud.playerTeam;
 
   return (
-    <div className={`battle-screen${lesson ? ' battle-lesson' : ''}`}>
-      <div ref={containerRef} className="battle-canvas" />
+    <div ref={fullScreenRef} className={`battle-screen${lesson ? ' battle-lesson' : ''}`}>
+      <div ref={containerRef} className="battle-canvas"
+        onPointerDown={aimStart}
+        onPointerMove={(e) => { if(aimPointer.current === e.pointerId) aimAtPointer(e); }}
+        onPointerUp={(e) => aimStop(e,true)}
+        onPointerCancel={(e) => aimStop(e,false)}
+        onLostPointerCapture={(e) => aimStop(e,false)}
+      />
+      {fullScreenError && <div className="fullscreen-error" role="status">Abre el juego en Chrome para usar pantalla completa.</div>}
 
       {hud && (
         <div className="hud">
@@ -405,6 +485,8 @@ export default function BattleScreen() {
               <span title="Vida">♥ {Math.round(hud.hp)}</span>
             </div>
             <div className="touch-wind">Viento <strong>{hud.wind.strength} · {hud.wind.dir}°</strong></div>
+            <button type="button" className="btn fullscreen-toggle" onClick={() => void toggleFullScreen()}
+              aria-label={fullScreen ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-pressed={fullScreen}>⛶</button>
             <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
@@ -413,6 +495,10 @@ export default function BattleScreen() {
               <section id="battle-extras" className="touch-extras panel" aria-label="Opciones de combate">
                 <div className="touch-extras-head"><strong>Opciones de combate</strong>
                   <button type="button" className="btn" onClick={() => setControlsOpen(false)}>Volver</button></div>
+                <p>Cámara</p>
+                <button type="button" className="btn" aria-pressed={followCamera} onClick={toggleFollow}>
+                  {followCamera ? 'Siguiendo el disparo' : 'Mapa fijo y centrado'}
+                </button>
                 <p>Zoom del campo</p>
                 <div className="touch-extra-row">
                   {[1, 1.25, 1.5].map((z) => <button key={z} type="button" className="btn"
@@ -492,6 +578,12 @@ export default function BattleScreen() {
                 </button>
               ))}
             </div>
+            <button className="btn small" aria-pressed={followCamera} onClick={toggleFollow}>
+              {followCamera ? 'Siguiendo disparo' : 'Mapa fijo'}
+            </button>
+            <button className="btn small" aria-pressed={fullScreen} onClick={() => void toggleFullScreen()}>
+              {fullScreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            </button>
             <button className="btn small" onClick={() => { closeLesson(); navigate('home'); }}>Salir</button>
           </div>
 
@@ -509,7 +601,7 @@ export default function BattleScreen() {
             </div>
             <div className="control-row">
               <button className="hold-btn" aria-label="Subir el ángulo" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>▲</button>
-              <span className="readout">{Math.round(hud.angle)}°</span>
+              <span className="readout" aria-label="Ángulo actual">{Math.round(hud.angle)}°</span>
               <button className="hold-btn" aria-label="Bajar el ángulo" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>▼</button>
             </div>
           </div>
@@ -521,6 +613,13 @@ export default function BattleScreen() {
             </div>
             <div className="power-bar">
               <div className="power-fill" style={{ width: `${hud.power}%` }} />
+              {hud.prevPower !== null && <span className="previous-power-marker"
+                aria-label={`Potencia anterior ${Math.round(hud.prevPower)}%`}
+                style={{ left: `${hud.prevPower}%` }} />}
+            </div>
+            <div className="previous-shot-reference" aria-label="Último disparo">
+              {hud.prevAngle === null || hud.prevPower === null ? 'Sin tiro anterior' :
+                `Anterior: ${Math.round(hud.prevAngle)}° · ${Math.round(hud.prevPower)}%`}
             </div>
             <div className="shot-meta">
               <span>Anterior: {sim?.playerMobile()?.prevAngle ?? '—'}° · {sim?.playerMobile()?.prevPower ?? '—'}%</span>
@@ -539,7 +638,8 @@ export default function BattleScreen() {
                     className={`shot-btn${selectedShot === key ? ' selected' : ''}`}
                     disabled={disabled}
                     onClick={() => selectShot(key)}
-                    title={shot?.desc}
+                    aria-pressed={selectedShot === key}
+                    title={shot?.name ? `${shot.name}: ${shot.desc}` : undefined}
                   >
                     <strong>{key === 'ss' ? 'SS' : key.toUpperCase()}</strong>
                     <small>{shot?.name ?? ''}</small>

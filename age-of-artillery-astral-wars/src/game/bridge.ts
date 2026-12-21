@@ -5,7 +5,9 @@ export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 // Punto de encuentro entre la simulación, la escena de Phaser y la interfaz.
 export const bridge = {
   sim: null as BattleSim | null,
-  scene: null as { setZoom: (z: number) => void } | null,
+  scene: null as { setZoom: (z: number) => void; aimWorldAt: (x: number, y: number) => { x: number; y: number } } | null,
+  followCamera: false,
+  touchAim: false,
   zoom: 1,
   quality: 'high' as QualityLevel,
 };

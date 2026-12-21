@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BattleSim } from './battle';
+import { touchAimAt } from './aim-input';
 import { simulateShot } from '../ballistics/engine';
 import { getLesson } from '../data/lessons';
 import { effectiveProjectile, muzzleOf } from './projectile-utils';
@@ -228,5 +229,29 @@ describe('controles y calibración del corte vertical', () => {
     for(let i=0;i<320 && sim.lastImpact===null;i++) sim.step(1/60);
     expect(sim.lastImpact?.x).toBeCloseTo(preview!.impact!.x,1);
     expect(sim.lastImpact?.y).toBeCloseTo(preview!.impact!.y,1);
+  });
+});
+
+describe('apuntar sobre el campo', () => {
+  it('refleja el tiro a ambos lados, respeta el ángulo del Mobile y no dispara', () => {
+    const sim = makeSim();
+    const mobile = sim.playerMobile()!;
+    const y = mobile.y - 100;
+    const right = touchAimAt(mobile,{ x:mobile.x+100,y })!;
+    const left = touchAimAt(mobile,{ x:mobile.x-100,y })!;
+    expect(right.facing).toBe(1);
+    expect(left.facing).toBe(-1);
+    expect(right.angle).toBe(left.angle);
+    expect(touchAimAt(mobile,{ x:mobile.x-100,y:mobile.y+60 })?.angle).toBe(mobile.config.angleMin);
+    expect(touchAimAt(mobile,{ x:mobile.x,y:mobile.y-300 })?.angle).toBe(mobile.config.angleMax);
+    expect(touchAimAt(mobile,{ x:mobile.x,y:mobile.y-10 })).toBeNull();
+    sim.setFacing(left.facing);
+    sim.setAngle(left.angle);
+    expect(mobile.shotsFired).toBe(0);
+    expect(mobile.prevPower).toBeNull();
+    sim.setPower(68);
+    expect(sim.fire('s2')).toBe(true);
+    expect(mobile.prevAngle).toBe(left.angle);
+    expect(mobile.prevPower).toBe(68);
   });
 });

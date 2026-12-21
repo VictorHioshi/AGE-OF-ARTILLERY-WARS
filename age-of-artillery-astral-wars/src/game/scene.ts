@@ -6,7 +6,7 @@ import { bridge } from './bridge';
 import { pushBattleMessage } from '../app/bus';
 import { degToRad } from './math';
 import { assetUrl, assets, type ClipName } from './assets/registry';
-import { weaponMount } from './combat/projectile-utils';
+import { muzzleOf, weaponMount } from './combat/projectile-utils';
 
 interface MobileView {
   container: Phaser.GameObjects.Container;
@@ -54,6 +54,8 @@ export class BattleScene extends Phaser.Scene {
   private fxG!: Phaser.GameObjects.Graphics;
   private activeG!: Phaser.GameObjects.Graphics;
   private previewG!: Phaser.GameObjects.Graphics;
+  private aimGuideG!: Phaser.GameObjects.Graphics;
+  private fixedViewY = WORLD_H / 2;
   private windG!: Phaser.GameObjects.Graphics;
   private sparks: Spark[] = [];
   private rings: Ring[] = [];
@@ -107,6 +109,11 @@ export class BattleScene extends Phaser.Scene {
     this.projG = this.add.graphics().setDepth(20);
     this.fxG = this.add.graphics().setDepth(30);
     this.previewG = this.add.graphics().setDepth(14);
+    this.aimGuideG = this.add.graphics().setDepth(15);
+    const occupied = sim.mobiles.filter(m => m.alive && !m.isDummy).map(m => m.y);
+    if (occupied.length) this.fixedViewY = (Math.min(...occupied) + Math.max(...occupied)) / 2 - 108;
+    this.camX = WORLD_W / 2;
+    this.camY = this.fixedViewY;
     this.windG = this.add.graphics().setDepth(25);
 
     for (const m of sim.mobiles) this.createMobileView(m);
@@ -434,6 +441,15 @@ export class BattleScene extends Phaser.Scene {
     if (!sim) return;
     this.previewTimer -= dt;
     const active = sim.activeMobile();
+    this.aimGuideG.clear();
+    if (bridge.touchAim && sim.phase === 'aim' && active && !active.isBot) {
+      const base = muzzleOf(active);
+      const angle = degToRad(active.angle);
+      const dir = { x: Math.cos(angle) * active.facing, y: -Math.sin(angle) };
+      this.aimGuideG.lineStyle(2,0xffd166,0.82);
+      this.aimGuideG.lineBetween(base.x,base.y,base.x+dir.x*118,base.y+dir.y*118);
+      this.aimGuideG.strokeCircle(base.x+dir.x*118,base.y+dir.y*118,5);
+    }
     const show = sim.phase === 'aim' && sim.previewEnabled && active;
     if (!show) {
       this.previewG.clear();
@@ -659,12 +675,12 @@ export class BattleScene extends Phaser.Scene {
     const sim = this.sim;
     if (!sim) return;
     let tx = WORLD_W / 2;
-    let ty = WORLD_H / 2;
-    if (sim.projectiles.length) {
+    let ty = this.fixedViewY;
+    if (bridge.followCamera && sim.projectiles.length) {
       const p = sim.projectiles[sim.projectiles.length - 1];
       tx = p.x;
       ty = p.y;
-    } else {
+    } else if (bridge.followCamera) {
       const active = sim.activeMobile();
       if (active && active.alive) {
         tx = active.x;
@@ -680,6 +696,11 @@ export class BattleScene extends Phaser.Scene {
     this.camY += (ty - this.camY) * Math.min(1, dt * 6);
     this.cameras.main.setZoom(z);
     this.cameras.main.centerOn(this.camX, this.camY);
+  }
+
+  aimWorldAt(x: number, y: number): { x: number; y: number } {
+    const camera = this.cameras.main;
+    return camera.getWorldPoint(x*camera.width,y*camera.height);
   }
 
   setZoom(z: number): void {

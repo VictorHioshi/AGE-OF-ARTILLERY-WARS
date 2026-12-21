@@ -290,10 +290,10 @@ export class BattleSim {
     m.angle = clamp(angle, m.config.angleMin, m.config.angleMax);
   }
 
-  setFacing(): void {
+  setFacing(facing?: 1 | -1): void {
     const m = this.activeMobile();
     if (!m || this.phase !== 'aim' || this.charging) return;
-    m.facing = m.facing === 1 ? -1 : 1;
+    m.facing = facing ?? (m.facing === 1 ? -1 : 1);
   }
 
   setPower(power: number): void {

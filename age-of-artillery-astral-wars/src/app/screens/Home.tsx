@@ -30,10 +30,12 @@ export default function Home() {
   const profile = useGame((s) => s.profile);
   const selectedPilotId = useGame((s) => s.selectedPilotId);
   const selectedMobileId = useGame((s) => s.selectedMobileId);
+  const setSelectedMobile = useGame((s) => s.setSelectedMobile);
   const cfg = useGame((s) => s.battleConfig);
   const setCfg = useGame((s) => s.setBattleConfig);
   const mastery = useGame((s) => s.mastery);
   const [showSetup, setShowSetup] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
 
   const pilot = getPilot(selectedPilotId);
   const mobile = MOBILES.find((m) => m.id === selectedMobileId) ?? MOBILES[0];
@@ -41,6 +43,32 @@ export default function Home() {
 
   return (
     <div className="home">
+      {showPicker && (
+        <div className="mobile-picker-backdrop">
+          <section className="mobile-picker panel" aria-labelledby="mobile-picker-title">
+            <header className="picker-head">
+              <div><h2 id="mobile-picker-title">Elige tu Mobile</h2><p>{MODES.find(m => m.id === cfg.mode)?.label} · {MAPS.find(m => m.id === cfg.mapId)?.name}</p></div>
+              <button className="btn" type="button" onClick={() => setShowPicker(false)}>Volver</button>
+            </header>
+            <div className="picker-mobiles">
+              {MOBILES.map((m) => (
+                <button type="button" key={m.id} className={`picker-mobile${m.id === mobile.id ? ' selected' : ''}`}
+                  aria-label={`Elegir ${m.name}`} aria-pressed={m.id === mobile.id} onClick={() => setSelectedMobile(m.id)}>
+                  <MobilePortrait mobile={m} size={48} />
+                  <span><strong>{m.name}</strong><small>{m.role}</small></span>
+                </button>
+              ))}
+            </div>
+            <footer className="picker-footer">
+              <div className="picker-shots" aria-label="Disparos del Mobile">
+                <strong>{mobile.name}</strong>
+                <span>S1 · {mobile.shots.s1.name}</span><span>S2 · {mobile.shots.s2.name}</span><span>SS · {mobile.shots.ss.name}</span>
+              </div>
+              <button className="btn primary" type="button" onClick={() => startBattle()}>Entrar a la partida</button>
+            </footer>
+          </section>
+        </div>
+      )}
       <section className="hero">
         <div className="hero-text">
           <span className="badge">Prototipo jugable · Fase A</span>
@@ -50,7 +78,7 @@ export default function Home() {
             terreno destructible y delay. Ninguna trayectoria está predeterminada.
           </p>
           <div className="hero-actions">
-            <button className="btn primary big" onClick={() => startBattle()}>Jugar</button>
+            <button className="btn primary big" onClick={() => setShowPicker(true)}>Jugar</button>
             <button type="button" className="btn mobile-setup-toggle" aria-expanded={showSetup} aria-controls="match-setup"
               onClick={() => setShowSetup(!showSetup)}>Configurar partida</button>
             <button className="btn" onClick={() => navigate('academy')}>Academia Astral</button>
@@ -124,7 +152,7 @@ export default function Home() {
                 </button>
               ))}
             </div>
-            <button className="btn primary wide" onClick={() => startBattle()}>
+            <button className="btn primary wide" onClick={() => { setShowSetup(false); setShowPicker(true); }}>
               Iniciar partida
             </button>
             <p className="note">Los bots usan el mismo motor balístico: no leen el resultado ni teletransportan proyectiles.</p>
