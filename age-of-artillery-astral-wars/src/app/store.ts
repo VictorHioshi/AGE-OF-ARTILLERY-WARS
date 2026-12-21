@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { BotDifficulty, OwnedPilot } from '../game/types';
 import { idbStorage } from '../persistence/idb';
-import { PILOT_MAP } from '../game/data/pilots';
+import { PILOT_MAP, STARTER_PILOT_IDS } from '../game/data/pilots';
 import { MOBILES } from '../game/data/mobiles';
 import { ITEMS } from '../game/data/items';
 import { MISSION_DEFS, emptyMissionProgress, todayKey } from '../game/data/missions';
@@ -23,6 +23,9 @@ export interface BattleConfig {
   mapId: string;
   mode: BattleMode;
   difficulty: BotDifficulty;
+  windMode: 'map' | 'zero';
+  fieldEffects: boolean;
+  guideWithWind: boolean;
 }
 
 export interface GachaEntry {
@@ -86,7 +89,8 @@ export function levelForXp(xp: number): number {
 }
 
 const defaultProfile: ProfileState = { name: 'Piloto Astral', xp: 0, coins: 400, gems: 600 };
-const defaultOwned: OwnedPilot[] = [{ id: 'raven', affinity: 1, count: 1 }];
+const defaultOwned: OwnedPilot[] = STARTER_PILOT_IDS.map(id => ({ id, affinity:1, count:1 }));
+const defaultBattle: BattleConfig = {mapId:'sakura', mode:'1v1', difficulty:'normal', windMode:'map', fieldEffects:true, guideWithWind:false};
 const defaultSettings: SettingsState = { quality: 'high', trajectoryHelp: true };
 
 export const useGame = create<GameStore>()(
@@ -99,7 +103,7 @@ export const useGame = create<GameStore>()(
       selectedMobileId: 'drakonyx',
       selectedPilotId: 'raven',
       loadout: ['heal', 'windscreen'],
-      battleConfig: { mapId: 'sakura', mode: 'training', difficulty: 'normal' },
+      battleConfig: {...defaultBattle},
       activeLessonId: null,
       ownedPilots: defaultOwned.map((p) => ({ ...p })),
       lessonProgress: {},
@@ -142,10 +146,13 @@ export const useGame = create<GameStore>()(
       grantBattle: (win, shots) => {
         get().ensureMissions();
         set((s) => {
+          const passive = s.selectedPilotId ? PILOT_MAP[s.selectedPilotId]?.passive : undefined;
+          const xpMultiplier = passive?.type === 'xpBonus' ? 1+passive.value : 1;
+          const coinMultiplier = passive?.type === 'coinBonus' ? 1+passive.value : 1;
           const profile = {
             ...s.profile,
-            xp: s.profile.xp + (win ? 80 : 30),
-            coins: s.profile.coins + (win ? 120 : 40),
+            xp: s.profile.xp + Math.round((win ? 80 : 30)*xpMultiplier),
+            coins: s.profile.coins + Math.round((win ? 120 : 40)*coinMultiplier),
             gems: s.profile.gems + (win ? 10 : 3),
           };
           const progress = { ...s.missions.progress };
@@ -243,6 +250,16 @@ export const useGame = create<GameStore>()(
     {
       name: 'aoaw-save',
       storage: createJSONStorage(() => idbStorage),
+      merge: (saved,current) => {
+        const previous = saved as Partial<GameStore> | undefined;
+        if (!previous) return current;
+        const owned = previous.ownedPilots ?? [];
+        const added = defaultOwned.filter(p => !owned.some(v => v.id === p.id));
+        return {...current,...previous,
+          battleConfig:{...defaultBattle,...previous.battleConfig},
+          ownedPilots:[...owned,...added],
+        };
+      },
       partialize: (state) => ({
         profile: state.profile,
         settings: state.settings,

@@ -296,3 +296,41 @@ describe('puntería relativa táctil', () => {
     expect(relativeTouchAim(initial,{x:-1000,y:-500},limits)).toEqual({angle:85,power:5});
   });
 });
+
+describe('reglas de duelo de las nuevas arenas', () => {
+  it('mantiene el viento en cero en ambos turnos e integra un piloto equipado', () => {
+    const sim = new BattleSim({
+      mapId:'moonwake',seed:7,mode:'solo',friendlyFire:'none',turnSeconds:30,
+      fixedWind:{strength:0,dir:0,gust:1},fields:true,
+      players:[{mobileId:'celestia',team:0,pilotId:'nera',isBot:false,spawnIndex:0},
+        {mobileId:'drakonyx',team:1,pilotId:null,isBot:true,spawnIndex:2}],
+    });
+    expect(sim.playerMobile()?.pilotId).toBe('nera');
+    expect(sim.playerMobile()?.charge).toBe(2);
+    expect(sim.field?.kind).toBe('lunar');
+    expect(sim.wind).toEqual({strength:0,dir:0,gust:1});
+    sim.manualEndTurn();
+    let ticks=0;
+    while(ticks++ < 320 && !sim.mobiles.some(m=>m.isBot && m.shotsFired>0))sim.step(.04);
+    expect(sim.mobiles.some(m=>m.isBot && m.shotsFired>0)).toBe(true);
+    expect(sim.wind).toEqual({strength:0,dir:0,gust:1});
+  });
+
+  it('aplica y anuncia un Súper tiro solo cuando un disparo alto toca al rival',()=>{
+    const sim = makeSim({mode:'solo'});
+    const player=sim.playerMobile()!;
+    const target=sim.mobiles.find(m=>m.team!==player.team)!;
+    sim.setAngle(82);
+    sim.setPower(60);
+    const pos=muzzleOf(player);
+    target.x=pos.x + player.facing*9;
+    target.y=pos.y-23;
+    target.onGround=false;
+    expect(sim.lastPlayerBonus).toBeNull();
+    expect(sim.fire('s1')).toBe(true);
+    expect(sim.lastPlayerBonus).toBeNull();
+    for(let i=0;i<20;i++)sim.step(1/240);
+    expect(sim.lastPlayerBonus).toEqual({label:'Súper tiro',percent:15});
+    expect(sim.drainEvents().some(e=>e.type==='shotBonus'&&e.label==='Súper tiro')).toBe(true);
+  });
+});

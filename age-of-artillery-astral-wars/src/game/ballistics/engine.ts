@@ -1,7 +1,8 @@
-import type { ProjectileConfig, ProjectileRuntime, Vec2, WindState } from '../types';
+import type { FieldZone, ProjectileConfig, ProjectileRuntime, Vec2, WindState } from '../types';
 import { clamp, degToRad } from '../math';
 import { windAccel } from '../weather/wind';
 import { WORLD_H, WORLD_W } from '../terrain/terrain';
+import { applyField } from '../weather/field';
 
 // ---------- Constantes físicas ----------
 // Unidades: píxeles del mundo (1920x1080), segundos.
@@ -21,6 +22,7 @@ export interface HitTarget {
 }
 
 export interface WorldHooks {
+  field?: FieldZone;
   solid(x: number, y: number): boolean;
   windAccel(sensitivity: number): Vec2;
   gravity(): number;
@@ -28,7 +30,8 @@ export interface WorldHooks {
 }
 
 export type ProjectileEvent =
-  | { type: 'explosion'; x: number; y: number; config: ProjectileConfig }
+  | { type: 'field'; kind: FieldZone['kind']; x: number; y: number }
+  | { type: 'explosion'; x: number; y: number; config: ProjectileConfig; directTargetId?: string }
   | { type: 'bounce'; x: number; y: number }
   | { type: 'pierce'; x: number; y: number }
   | { type: 'hit'; x: number; y: number; targetId: string }
@@ -108,6 +111,7 @@ export function stepProjectile(p: ProjectileRuntime, hooks: WorldHooks): Project
   }
   p.t += FIXED_DT;
   p.steps++;
+  if (hooks.field && applyField(hooks.field,p)) events.push({type:'field',kind:hooks.field.kind,x:p.x,y:p.y});
 
   const prevVy = p.vy;
   const wind = hooks.windAccel(p.config.windSensitivity);
@@ -150,7 +154,7 @@ export function stepProjectile(p: ProjectileRuntime, hooks: WorldHooks): Project
         events.push({ type: 'hit', x: p.x, y: p.y, targetId: hit.id });
       } else {
         p.dead = true;
-        events.push({ type: 'explosion', x: p.x, y: p.y, config: p.config });
+        events.push({ type: 'explosion', x: p.x, y: p.y, config: p.config, directTargetId: hit.id });
         return events;
       }
     }
@@ -223,6 +227,7 @@ export interface ShotSpec {
   mobileAt?: (x: number, y: number, extraRadius: number) => HitTarget | null;
   collect?: boolean;
   maxSteps?: number;
+  field?: FieldZone;
 }
 
 export interface ShotSimulation {
@@ -250,6 +255,7 @@ export function simulateShot(spec: ShotSpec): ShotSimulation {
   const collect = spec.collect ?? true;
   const hooks: WorldHooks = {
     solid: spec.solid,
+    field: spec.field,
     windAccel: (sensitivity) => windAccel(spec.wind, sensitivity),
     gravity: () => spec.gravity,
     mobileAt: spec.mobileAt ?? (() => null),

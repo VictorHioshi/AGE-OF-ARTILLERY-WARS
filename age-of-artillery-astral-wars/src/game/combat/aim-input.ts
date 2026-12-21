@@ -17,18 +17,29 @@ export function touchAimAt(mobile: BattleMobile, point: { x: number; y: number }
   return { facing, angle: clamp(Math.round(angle),mobile.config.angleMin,mobile.config.angleMax), power };
 }
 
+export type AimDragAxis = 'angle' | 'power' | 'both';
+
+export function aimDragAxis(delta: {x:number; y:number}): AimDragAxis | null {
+  const x = Math.abs(delta.x), y = Math.abs(delta.y);
+  if (Math.max(x,y) < 9) return null;
+  if (x > y*1.55) return 'power';
+  if (y > x*1.55) return 'angle';
+  return 'both';
+}
+
 /** Mobile: adjust the saved aim from a finger delta, not where it lands. */
 export function relativeTouchAim(
   start: Pick<BattleMobile,'angle' | 'power'>,
   delta: { x: number; y: number },
   limits: { angleMin: number; angleMax: number },
+  axis: AimDragAxis = 'both',
 ): { angle: number; power: number } {
   const dead = (v: number) => {
     if (!Number.isFinite(v) || Math.abs(v) <= 5) return 0;
     return Math.sign(v)*(Math.abs(v)-5);
   };
   return {
-    angle: clamp(Math.round(start.angle - dead(delta.y)*0.28),limits.angleMin,limits.angleMax),
-    power: clamp(Math.round(start.power + dead(delta.x)*0.26),MIN_POWER,MAX_POWER),
+    angle: clamp(Math.round(start.angle - (axis === 'power' ? 0 : dead(delta.y)*0.28)),limits.angleMin,limits.angleMax),
+    power: clamp(Math.round(start.power + (axis === 'angle' ? 0 : dead(delta.x)*0.26)),MIN_POWER,MAX_POWER),
   };
 }

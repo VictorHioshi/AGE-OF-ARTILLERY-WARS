@@ -2,7 +2,7 @@ import type { MapConfig } from '../types';
 
 // Mapas generados proceduralmente a partir de esta configuración. El arte visual
 // es provisional (formas y paletas) hasta incorporar los assets finales.
-export const MAPS: MapConfig[] = [
+const BASE_MAPS: MapConfig[] = [
   {
     id: 'sakura',
     name: 'Santuario Sakura',
@@ -88,6 +88,34 @@ export const MAPS: MapConfig[] = [
     phenomenaNote: 'Tormentas de arena anunciadas que aumentan la deriva del viento.',
   },
 ];
+
+const FIELD_ARENAS = [
+  { id: 'vortex', name: 'Paso del Vendaval', subtitle: 'Puentes rotos en una garganta de viento', kind: 'tornado',
+    gravity: 1130, top: 815, islands: 3, gap: .34, colors: [0x112938,0x205c63,0x183e49,0x376974,0x28444a,0x15252a,0x92e8bf,0x5be0c6] },
+  { id: 'stormspire', name: 'Torres de Tormenta', subtitle: 'Bastiones violetas alrededor de la columna eléctrica', kind: 'thunder',
+    gravity: 1190, top: 798, islands: 4, gap: .18, colors: [0x121630,0x34386d,0x1d2246,0x434880,0x313858,0x161a32,0xc5baff,0x9ba4ff] },
+  { id: 'prism', name: 'Observatorio Prisma', subtitle: 'La luz encendida de una estación abandonada', kind: 'laser',
+    gravity: 1160, top: 820, islands: 3, gap: .15, colors: [0x251325,0x623569,0x3b2547,0x75415d,0x4e3459,0x2b1731,0xffb1da,0xf486c7] },
+  { id: 'sunwell', name: 'Templo de Luz Solar', subtitle: 'Terrazas de obsidiana al amanecer', kind: 'solar',
+    gravity: 1200, top: 770, islands: 3, gap: .23, colors: [0x3a1730,0x96523b,0x61303b,0xa75e44,0x5c3b40,0x2f222d,0xffd894,0xffcf70] },
+  { id: 'moonwake', name: 'Jardín de Luz Lunar', subtitle: 'Islas pálidas flotando en el ocaso', kind: 'lunar',
+    gravity: 980, top: 860, islands: 6, gap: .28, colors: [0x101e3f,0x314d81,0x263359,0x40638d,0x2b4764,0x162539,0xb9e9ff,0xa4d1f9] },
+] as const;
+
+const EXTRA_MAPS = FIELD_ARENAS.map((m,i): MapConfig => {
+  const [sky1,sky2,far,mid,ground1,ground2,top,accent] = m.colors;
+  const center = [950,1080,850,1020,935][i];
+  return {
+    id:m.id,name:m.name,subtitle:m.subtitle,theme: i === 3 ? 'solaris' : i === 4 ? 'astral' : 'neotokyo',
+    gravity:m.gravity,windMax: [26,23,18,21,17][i],
+    layout:{baseTopY:m.top,islands:m.islands,islandYRange:[489+i*14,685+i*8],islandW:[155+i*10,240+i*9],islandH:[58,90+i*4],gapChance:m.gap},
+    spawns:[{x:320,y:m.top-42},{x:620,y:m.top-42},{x:1300,y:m.top-42},{x:1600,y:m.top-42}],
+    palette:{sky1,sky2,far,mid,ground1,ground2,top,accent},phenomenaNote:m.subtitle,
+    zone:{kind:m.kind,x:center,width:[150,126,86,216,218][i],top:[153,135,140,95,110][i],bottom:m.top-20},
+  };
+});
+
+export const MAPS: MapConfig[] = [...BASE_MAPS,...EXTRA_MAPS];
 
 export const MAP_MAP: Record<string, MapConfig> = Object.fromEntries(MAPS.map((m) => [m.id, m]));
 

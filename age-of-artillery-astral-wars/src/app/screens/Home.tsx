@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { MAPS } from '../../game/data/maps';
 import { MOBILES } from '../../game/data/mobiles';
 import { getPilot } from '../../game/data/pilots';
-import { useGame, levelForXp } from '../store';
+import { useGame, levelForXp, type BattleMode } from '../store';
+import { FIELD_INFO } from '../../game/weather/field';
 import PilotPortrait from '../components/PilotPortrait';
 import MobilePortrait from '../components/MobilePortrait';
 
@@ -31,14 +32,25 @@ export default function Home() {
   const selectedPilotId = useGame((s) => s.selectedPilotId);
   const selectedMobileId = useGame((s) => s.selectedMobileId);
   const setSelectedMobile = useGame((s) => s.setSelectedMobile);
+  const setSelectedPilot = useGame((s) => s.setSelectedPilot);
+  const ownedPilots = useGame((s) => s.ownedPilots);
   const cfg = useGame((s) => s.battleConfig);
   const setCfg = useGame((s) => s.setBattleConfig);
   const mastery = useGame((s) => s.mastery);
   const [showSetup, setShowSetup] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
+  const [pickerTab, setPickerTab] = useState<'mobile' | 'pilot'>('mobile');
+  const chooseLoadout = (mode?: BattleMode) => {
+    if (mode) setCfg({mode});
+    setShowSetup(false);
+    setPickerTab('mobile');
+    setShowPicker(true);
+  };
 
   const pilot = getPilot(selectedPilotId);
   const mobile = MOBILES.find((m) => m.id === selectedMobileId) ?? MOBILES[0];
+  const arena = MAPS.find(m => m.id === cfg.mapId) ?? MAPS[0];
+  const field = arena.zone && cfg.fieldEffects ? FIELD_INFO[arena.zone.kind] : null;
   const masteryLevel = Math.min(10, Math.floor((mastery[mobile.id] ?? 0) / 50) + 1);
 
   return (
@@ -47,15 +59,27 @@ export default function Home() {
         <div className="mobile-picker-backdrop">
           <section className="mobile-picker panel" aria-labelledby="mobile-picker-title">
             <header className="picker-head">
-              <div><h2 id="mobile-picker-title">Elige tu Mobile</h2><p>{MODES.find(m => m.id === cfg.mode)?.label} · {MAPS.find(m => m.id === cfg.mapId)?.name}</p></div>
+              <div><h2 id="mobile-picker-title">{pickerTab === 'mobile' ? 'Elige tu Mobile' : 'Elige tu piloto'}</h2>
+                <p>{MODES.find(m => m.id === cfg.mode)?.label} · {arena.name} · {cfg.windMode === 'zero' ? 'Viento 0' : 'Viento del mapa'}</p>
+              </div>
               <button className="btn" type="button" onClick={() => setShowPicker(false)}>Volver</button>
             </header>
+            <div className="picker-switch">
+              <button type="button" className="btn" aria-pressed={pickerTab === 'mobile'} onClick={() => setPickerTab('mobile')}>Mobiles</button>
+              <button type="button" className="btn" aria-pressed={pickerTab === 'pilot'} onClick={() => setPickerTab('pilot')}>Pilotos · {pilot?.name ?? 'Ninguno'}</button>
+            </div>
             <div className="picker-mobiles">
-              {MOBILES.map((m) => (
+              {pickerTab === 'mobile' ? MOBILES.map((m) => (
                 <button type="button" key={m.id} className={`picker-mobile${m.id === mobile.id ? ' selected' : ''}`}
                   aria-label={`Elegir ${m.name}`} aria-pressed={m.id === mobile.id} onClick={() => setSelectedMobile(m.id)}>
                   <MobilePortrait mobile={m} size={48} />
                   <span><strong>{m.name}</strong><small>{m.role}</small></span>
+                </button>
+              )) : ownedPilots.map(({id}) => getPilot(id)).filter(p => !!p).map(p => (
+                <button type="button" key={p.id} className={`picker-mobile${p.id === selectedPilotId ? ' selected' : ''}`}
+                  aria-label={`Equipar a ${p.name}`} aria-pressed={p.id === selectedPilotId} onClick={() => setSelectedPilot(p.id)}>
+                  <PilotPortrait pilot={p} size={48} />
+                  <span><strong>{p.name}</strong><small>{p.passive.desc}</small></span>
                 </button>
               ))}
             </div>
@@ -71,14 +95,15 @@ export default function Home() {
       )}
       <section className="hero">
         <div className="hero-text">
-          <span className="badge">Prototipo jugable · Fase A</span>
+          <span className="lobby-kicker">CENTRO DE MANDO · ASTRAL AWAKENING</span>
           <h1>Age of Artillery<br /><em>Astral Wars</em></h1>
           <p>
-            Artillería estratégica por turnos con balística real: viento, ángulo, potencia,
-            terreno destructible y delay. Ninguna trayectoria está predeterminada.
+            Elige tu Mobile, lee el viento y domina la arena.
+            Duelo por turnos contra bots sobre terreno destructible.
           </p>
           <div className="hero-actions">
-            <button className="btn primary big" onClick={() => setShowPicker(true)}>Jugar</button>
+            <button className="btn primary big" onClick={() => chooseLoadout('1v1')}>Duelo contra bot</button>
+            <button className="btn" onClick={() => chooseLoadout('training')}>Práctica</button>
             <button type="button" className="btn mobile-setup-toggle" aria-expanded={showSetup} aria-controls="match-setup"
               onClick={() => setShowSetup(!showSetup)}>Configurar partida</button>
             <button className="btn" onClick={() => navigate('academy')}>Academia Astral</button>
@@ -93,9 +118,21 @@ export default function Home() {
         </div>
         <div className="hero-art">
           <div className="hero-aura" />
-          <PilotPortrait pilot={pilot} size={230} />
-          <div className="hero-mobile">
-            <MobilePortrait mobile={mobile} size={300} />
+          <svg className="lobby-orbit" viewBox="0 0 420 270" aria-hidden="true">
+            <defs><linearGradient id="lobby-rift" x1="0" y1="0" x2="1" y2="1">
+              <stop stopColor="#ac8aff" stopOpacity=".7"/><stop offset="1" stopColor="#6eeac6" stopOpacity=".14"/>
+            </linearGradient></defs>
+            <path d="M35 170 C80 67 286 24 380 95 C454 154 308 231 153 229 C47 229 18 200 35 170Z" fill="none" stroke="url(#lobby-rift)" strokeWidth="2"/>
+            <ellipse cx="220" cy="135" rx="145" ry="95" fill="none" stroke="#a9e4ff" strokeOpacity=".2" strokeDasharray="3 9"/>
+            <path d="M27 214L67 180L103 217L148 201L213 222L277 185L306 212L374 179L419 214V270H0V229Z" fill="#0c102b" fillOpacity=".75"/>
+            <path d="M45 106h10m-5-5v10m320 12h12m-6-6v12M303 53h8m-4-4v8" stroke="#fdd882" strokeWidth="2"/>
+            <circle cx="340" cy="46" r="17" fill="#f6bc73" fillOpacity=".2"/>
+          </svg>
+          <div className="lobby-pilot-art"><PilotPortrait pilot={pilot} size={180} /></div>
+          <div className="hero-mobile"><MobilePortrait mobile={mobile} size={242} /></div>
+          <div className="lobby-stage-ticket">
+            <span>ARENA ACTIVA</span><strong>{arena.name}</strong>
+            <small>{field?.name ?? 'Sin fenómeno'} · {cfg.windMode === 'zero' ? 'Viento 0' : 'Viento variable'}</small>
           </div>
         </div>
       </section>
@@ -104,11 +141,17 @@ export default function Home() {
         <div className="section-title">
           <h2>Preparar partida</h2>
           <button type="button" className="btn mobile-setup-close" onClick={() => setShowSetup(false)}>Volver</button>
-          <p>Partida local contra bots con el motor balístico real. El multijugador online queda preparado para la Fase C.</p>
+          <p>Configura el mapa, el rival y las reglas del campo.</p>
         </div>
         <div className="setup-grid">
           <div className="setup-block">
             <h3>Mapa</h3>
+            <label className="mobile-map-select">Arena
+              <select value={cfg.mapId} onChange={e => setCfg({mapId:e.target.value})}>
+                {MAPS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+              <small>{arena.zone ? FIELD_INFO[arena.zone.kind].description : arena.subtitle}</small>
+            </label>
             <div className="map-list">
               {MAPS.map((m) => (
                 <button
@@ -119,7 +162,7 @@ export default function Home() {
                 >
                   <span className="map-name">{m.name}</span>
                   <span className="map-sub">{m.subtitle}</span>
-                  <span className="map-wind">Viento máx. {m.windMax} · Gravedad {m.gravity}</span>
+                  <span className="map-wind">{m.zone ? FIELD_INFO[m.zone.kind].name : `Viento máx. ${m.windMax}`} · Gravedad {m.gravity}</span>
                 </button>
               ))}
             </div>
@@ -152,7 +195,15 @@ export default function Home() {
                 </button>
               ))}
             </div>
-            <button className="btn primary wide" onClick={() => { setShowSetup(false); setShowPicker(true); }}>
+            <h3>Condiciones</h3>
+            <div className="diff-list">
+              <button className="chip-btn" aria-pressed={cfg.windMode === 'map'} onClick={() => setCfg({windMode:'map'})}>Viento del mapa</button>
+              <button className="chip-btn" aria-pressed={cfg.windMode === 'zero'} onClick={() => setCfg({windMode:'zero'})}>Viento 0</button>
+            </div>
+            <label className="toggle-row setup-rule"><input type="checkbox" checked={cfg.fieldEffects} onChange={e => setCfg({fieldEffects:e.target.checked})} /> Fenómenos del campo</label>
+            <label className="toggle-row setup-rule"><input type="checkbox" checked={cfg.guideWithWind} disabled={cfg.mode !== 'training'}
+              onChange={e => setCfg({guideWithWind:e.target.checked})} /> Guía con viento (solo práctica)</label>
+            <button className="btn primary wide" onClick={() => chooseLoadout()}>
               Iniciar partida
             </button>
             <p className="note">Los bots usan el mismo motor balístico: no leen el resultado ni teletransportan proyectiles.</p>

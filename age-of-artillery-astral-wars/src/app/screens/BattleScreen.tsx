@@ -3,13 +3,16 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import Phaser from 'phaser';
 import { BattleScene } from '../../game/scene';
 import { BattleSim } from '../../game/combat/battle';
-import { relativeTouchAim, touchAimAt } from '../../game/combat/aim-input';
+import { aimDragAxis, relativeTouchAim, touchAimAt, type AimDragAxis } from '../../game/combat/aim-input';
 import { bridge, setBridgeZoom } from '../../game/bridge';
 import { onBattleMessage } from '../bus';
 import { getLesson } from '../../game/data/lessons';
 import { MOBILES } from '../../game/data/mobiles';
 import { PILOTS } from '../../game/data/pilots';
 import { getItem } from '../../game/data/items';
+import { FIELD_INFO } from '../../game/weather/field';
+import { shotRank } from '../../game/combat/shot-rank';
+import { windDirectionLabel } from '../../game/weather/wind';
 import { LESSONS } from '../../game/data/lessons';
 import type { LessonConfig, PilotConfig } from '../../game/types';
 import { battleLoadoutItems, useGame } from '../store';
@@ -51,6 +54,8 @@ interface HudSnapshot {
   winnerTeam: number | null;
   projectiles: number;
   canAct: boolean;
+  field: {name:string; description:string} | null;
+  shotBonus: {label:string; percent:number} | null;
 }
 
 function buildSnapshot(sim: BattleSim): HudSnapshot {
@@ -95,6 +100,8 @@ function buildSnapshot(sim: BattleSim): HudSnapshot {
     winnerTeam: sim.winnerTeam,
     projectiles: sim.projectiles.length,
     canAct: sim.phase === 'aim' && !!active && !active.isBot,
+    field: sim.field ? FIELD_INFO[sim.field.kind] : null,
+    shotBonus:sim.lastPlayerBonus,
   };
 }
 
@@ -121,6 +128,7 @@ export default function BattleScreen() {
   const completeLesson = useGame((s) => s.completeLesson);
   const closeLesson = useGame((s) => s.closeLesson);
   const activeLessonId = useGame((s) => s.activeLessonId);
+  const matchConfig = useGame((s) => s.battleConfig);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fullScreenRef = useRef<HTMLDivElement | null>(null);
@@ -131,7 +139,7 @@ export default function BattleScreen() {
   const instantFire = useRef(false);
   const movePointer = useRef<number | null>(null);
   const aimPointer = useRef<number | null>(null);
-  const aimBaseline = useRef<{x: number; y: number; angle: number; power: number; mobileId: string; turn: number} | null>(null);
+  const aimBaseline = useRef<{x: number; y: number; angle: number; power: number; mobileId: string; turn: number; axis: AimDragAxis | null} | null>(null);
   const keyboardCharge = useRef(false);
   const [selectedShot, setSelectedShot] = useState<ShotKey>('s1');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -198,6 +206,10 @@ export default function BattleScreen() {
     const cfg = st.battleConfig;
     const lesson = st.activeLessonId ? getLesson(st.activeLessonId) : null;
     const items = battleLoadoutItems(st.loadout);
+    const conditions = {
+      fixedWind:cfg.windMode === 'zero' ? {strength:0,dir:0,gust:1} : undefined,
+      fields:cfg.fieldEffects,
+    };
     const seed = Math.floor(Math.random() * 1e9);
     let sim: BattleSim;
 
@@ -240,23 +252,24 @@ export default function BattleScreen() {
       };
       if (cfg.mode === 'training') {
         sim = new BattleSim({
-          mapId: cfg.mapId, seed, mode: 'training', friendlyFire: 'none',
+          ...conditions, mapId: cfg.mapId, seed, mode: 'training', friendlyFire: 'none',
           turnSeconds: 3600, players: [player],
         });
       } else if (cfg.mode === '2v2') {
         sim = new BattleSim({
-          mapId: cfg.mapId, seed, mode: 'team', friendlyFire: 'half',
+          ...conditions, mapId: cfg.mapId, seed, mode: 'team', friendlyFire: 'half',
           turnSeconds: 30,
           players: [player, bot(0, 1), bot(1, 2), bot(1, 3)],
         });
       } else {
         sim = new BattleSim({
-          mapId: cfg.mapId, seed, mode: 'solo', friendlyFire: 'none',
+          ...conditions, mapId: cfg.mapId, seed, mode: 'solo', friendlyFire: 'none',
           turnSeconds: 30, players: [player, bot(1, 1)],
         });
       }
     }
-    sim.previewEnabled = st.settings.trajectoryHelp && (sim.mode === 'training' || sim.mode === 'lesson');
+    bridge.realPracticeGuide = sim.mode === 'training' && cfg.guideWithWind;
+    sim.previewEnabled = (st.settings.trajectoryHelp || bridge.realPracticeGuide) && (sim.mode === 'training' || sim.mode === 'lesson');
     bridge.sim = sim;
     const phoneLayout = window.matchMedia(TOUCH_LAYOUT);
     const syncGuide = () => { bridge.mobileShotGuide = phoneLayout.matches; };
@@ -297,6 +310,7 @@ export default function BattleScreen() {
       resize.disconnect();
       phoneLayout.removeEventListener('change',syncGuide);
       bridge.mobileShotGuide = false;
+      bridge.realPracticeGuide = false;
       game.destroy(true);
       bridge.sim = null;
       bridge.scene = null;
@@ -418,7 +432,10 @@ export default function BattleScreen() {
     const baseline = aimBaseline.current;
     if (bridge.mobileShotGuide) {
       if (!baseline || baseline.mobileId !== player.id || baseline.turn !== sim.turnIndex) return;
-      const next = relativeTouchAim(baseline,{ x:e.clientX-baseline.x,y:e.clientY-baseline.y },player.config);
+      const delta = {x:e.clientX-baseline.x,y:e.clientY-baseline.y};
+      baseline.axis ??= aimDragAxis(delta);
+      if (!baseline.axis) return;
+      const next = relativeTouchAim(baseline,delta,player.config,baseline.axis);
       if (next.angle !== player.angle || next.power !== player.power) {
         sim.setAngle(next.angle);
         sim.setPower(next.power);
@@ -445,7 +462,7 @@ export default function BattleScreen() {
     const box = gameRef.current?.canvas.getBoundingClientRect();
     if (!sim || !player || player.isBot || !box || e.clientX < box.left || e.clientX > box.right ||
         e.clientY < box.top || e.clientY > box.bottom) return;
-    aimBaseline.current = { x:e.clientX,y:e.clientY,angle:player.angle,power:player.power,mobileId:player.id,turn:sim.turnIndex };
+    aimBaseline.current = { x:e.clientX,y:e.clientY,angle:player.angle,power:player.power,mobileId:player.id,turn:sim.turnIndex,axis:null };
     aimPointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     bridge.touchAim = true;
@@ -509,6 +526,7 @@ export default function BattleScreen() {
   const showBattleResult = !!hud && hud.phase === 'over' && (hud.mode === 'solo' || hud.mode === 'team');
   const showLessonResult = !!hud && hud.lessonResult !== null && hud.mode === 'lesson';
   const playerWin = !!hud && hud.winnerTeam !== null && hud.winnerTeam === hud.playerTeam;
+  const guideWithWind = matchConfig.mode === 'training' && matchConfig.guideWithWind && !lesson;
 
   return (
     <div ref={fullScreenRef} className={`battle-screen${lesson ? ' battle-lesson' : ''}`}>
@@ -530,17 +548,23 @@ export default function BattleScreen() {
               <span>{hud.mode === 'training' ? '∞' : `${Math.max(0, Math.ceil(hud.turnTime))} s`}</span>
               <span title="Vida">♥ {Math.round(hud.hp)}</span>
             </div>
-            <div className="touch-wind">Viento <strong>{hud.wind.strength} · {hud.wind.dir}°</strong></div>
+            <div className="touch-wind" aria-label={hud.wind.strength === 0 ? 'Viento cero' :
+              `Viento ${hud.wind.strength} hacia ${windDirectionLabel(hud.wind.dir)}`}>
+              {hud.wind.strength > 0 && <span className="touch-wind-arrow" style={{transform:`rotate(${-hud.wind.dir}deg)`}}>➜</span>}
+              <span>Viento</span> <strong>{hud.wind.strength}</strong>
+            </div>
             <button type="button" className="btn fullscreen-toggle" onClick={() => void toggleFullScreen()}
               aria-label={fullScreen ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-pressed={fullScreen}>⛶</button>
             <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
+          {hud.field && <div className="touch-field" title={hud.field.description}>{hud.field.name}</div>}
           {controlsOpen && (
             <div className="touch-extras-backdrop">
               <section id="battle-extras" className="touch-extras panel" aria-label="Opciones de combate">
                 <div className="touch-extras-head"><strong>Opciones de combate</strong>
                   <button type="button" className="btn" onClick={() => setControlsOpen(false)}>Volver</button></div>
+                <p>{hud.field ? `${hud.field.name}: ${hud.field.description}` : 'Este campo no tiene fenómeno activo.'}</p>
                 <p>Cámara</p>
                 <button type="button" className="btn" aria-pressed={followCamera} onClick={toggleFollow}>
                   {followCamera ? 'Siguiendo el disparo' : 'Mapa fijo y centrado'}
@@ -550,7 +574,7 @@ export default function BattleScreen() {
                   {[1, 1.25, 1.5].map((z) => <button key={z} type="button" className="btn"
                     aria-pressed={zoom === z} onClick={() => applyZoom(z)}>{z}×</button>)}
                 </div>
-                <p>Ajuste fino: arrastra arriba/abajo para el ángulo y a los lados para la potencia.</p>
+                <p>Ajuste fino: arrastre vertical para el ángulo, horizontal para potencia, diagonal para ambos.</p>
                 <div className="touch-extra-row">
                   <button className="btn" aria-label="Bajar ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>−1°</button>
                   <button className="btn" aria-label="Subir ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>+1°</button>
@@ -672,12 +696,16 @@ export default function BattleScreen() {
                 aria-label={`Potencia anterior ${Math.round(hud.prevPower)}%`}
                 style={{ left: `${hud.prevPower}%` }} />}
             </div>
-            <span className="touch-guide-label">Guía sin viento</span>
+            <span className="touch-guide-label">{guideWithWind ? 'Guía con viento' : 'Guía sin viento'}</span>
+            <span className="touch-rank" title="Bonus solo al dañar a un rival">
+              {hud.shotBonus ? `${hud.shotBonus.label} +${hud.shotBonus.percent}%` : shotRank(hud.angle).label}
+            </span>
             <div className="previous-shot-reference" aria-label="Último disparo">
               {hud.prevAngle === null || hud.prevPower === null ? 'Sin tiro anterior' :
                 `Anterior: ${Math.round(hud.prevAngle)}° · ${Math.round(hud.prevPower)}%`}
             </div>
             <div className="shot-meta">
+              {hud.shotBonus && <span>{hud.shotBonus.label} +{hud.shotBonus.percent}%</span>}
               <span>Anterior: {sim?.playerMobile()?.prevAngle ?? '—'}° · {sim?.playerMobile()?.prevPower ?? '—'}%</span>
               <span>Disparos restantes: {hud.shotsRemaining}</span>
             </div>

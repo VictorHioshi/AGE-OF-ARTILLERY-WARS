@@ -9,6 +9,7 @@ export const bridge = {
   followCamera: false,
   touchAim: false,
   mobileShotGuide: false,
+  realPracticeGuide: false,
   previewWeapon: 's1' as 's1' | 's2' | 'ss',
   zoom: 1,
   quality: 'high' as QualityLevel,

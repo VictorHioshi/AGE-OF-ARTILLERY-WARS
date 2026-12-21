@@ -42,6 +42,7 @@ function solveShot(
         config,
         wind: sim.wind,
         gravity: sim.gravity,
+        field: sim.field,
         solid: (x, y) => sim.terrain.solidAt(x, y),
         mobileAt: (x, y, extra) => sim.mobiles.find((o) =>
           o.alive && o.id !== m.id && dist(o.x,o.y,x,y) <= MOBILE_RADIUS+extra) ?? null,
@@ -113,7 +114,11 @@ export function runBotTurn(sim: BattleSim): void {
     key = 's2';
   }
 
-  const plan = solveShot(sim, m, shot);
+  let plan = solveShot(sim, m, shot);
+  if (!plan && key !== 's1') {
+    key = 's1';
+    plan = solveShot(sim,m,m.config.shots.s1);
+  }
   if (!plan) {
     sim.finishBotTurn();
     return;

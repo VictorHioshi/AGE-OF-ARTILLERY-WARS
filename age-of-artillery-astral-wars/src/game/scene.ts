@@ -6,6 +6,7 @@ import { bridge } from './bridge';
 import { pushBattleMessage } from '../app/bus';
 import { degToRad } from './math';
 import { assetUrl, assets, type ClipName } from './assets/registry';
+import { FIELD_INFO } from './weather/field';
 import { muzzleOf, weaponMount } from './combat/projectile-utils';
 
 interface MobileView {
@@ -66,6 +67,7 @@ export class BattleScene extends Phaser.Scene {
   private previewKey = '';
   private previewPoints: Array<{ x: number; y: number }> = [];
   private previewTimer = 0;
+  private guideImpact: {x:number;y:number} | null = null;
   private elapsed = 0;
 
   constructor() {
@@ -95,6 +97,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor(sim.map.palette.sky1);
     this.drawBackdrop();
+    this.drawFieldZone();
 
     const tex = this.textures.createCanvas('terrain', WORLD_W, WORLD_H);
     this.terrainTex = tex;
@@ -133,6 +136,43 @@ export class BattleScene extends Phaser.Scene {
     if (bridge.quality === 'medium') return 24;
     if (bridge.quality === 'ultra') return 56;
     return 40;
+  }
+
+  private drawFieldZone(): void {
+    const z = this.sim?.field;
+    if (!z) return;
+    const info = FIELD_INFO[z.kind];
+    const g = this.add.graphics().setDepth(4);
+    const left=z.x-z.width/2, height=z.bottom-z.top;
+    g.fillGradientStyle(info.color,info.color,info.color,info.color,.06,.06,.13,.13);
+    g.fillRect(left,z.top,z.width,height);
+    g.lineStyle(2,info.color,.48);
+    for(let y=z.top;y<z.bottom;y+=27) {
+      g.lineBetween(left,y,left,Math.min(y+10,z.bottom));
+      g.lineBetween(left+z.width,y,left+z.width,Math.min(y+10,z.bottom));
+    }
+    g.lineStyle(2,info.color,.36);
+    if(z.kind==='tornado'){
+      for(let n=1;n<8;n++)g.strokeEllipse(z.x,z.bottom-n*height/9,z.width*(0.25+n*.085),24);
+    } else if(z.kind==='thunder') {
+      g.beginPath();
+      g.moveTo(z.x+16,z.top+14);
+      g.lineTo(z.x-19,z.top+height*.34);
+      g.lineTo(z.x+18,z.top+height*.31);
+      g.lineTo(z.x-15,z.top+height*.64);
+      g.lineTo(z.x+12,z.top+height*.6);
+      g.lineTo(z.x-12,z.bottom-22);
+      g.strokePath();
+    } else if(z.kind==='laser') {
+      for(const dx of [-16,0,16])g.lineBetween(z.x+dx,z.top,z.x+dx,z.bottom);
+    } else {
+      g.strokeCircle(z.x,z.top+55,25);
+      if(z.kind==='lunar')g.strokeCircle(z.x+15,z.top+46,19);
+      for(let n=2;n<=6;n++)g.strokeEllipse(z.x,z.top+n*height/7,z.width*.66,16);
+    }
+    this.add.text(z.x,z.top+8,info.name.toUpperCase(),{
+      color:'#fff2ca',fontSize:'20px',fontFamily:'sans-serif',fontStyle:'bold',stroke:'#141122',strokeThickness:5
+    }).setOrigin(.5,0).setDepth(5);
   }
 
   private drawBackdrop(): void {
@@ -456,25 +496,38 @@ export class BattleScene extends Phaser.Scene {
       this.previewG.clear();
       this.previewKey = '';
       this.previewPoints = [];
+      this.guideImpact = null;
       return;
     }
-    const windKey = mobileGuide ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
+    const noWind = mobileGuide && !bridge.realPracticeGuide;
+    const windKey = noWind ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
     const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${bridge.previewWeapon}`;
     if (key !== this.previewKey && this.previewTimer <= 0) {
       this.previewTimer = 0.035;
       this.previewKey = key;
-      this.previewPoints = sim.getTrajectoryPreview(mobileGuide ? 'noWind' : 'practice')?.points ?? [];
+      const guide = sim.getTrajectoryPreview(noWind ? 'noWind' : 'practice');
+      this.previewPoints = guide?.points ?? [];
+      this.guideImpact = guide && (guide.endReason === 'explosion' || guide.endReason === 'stick') ? guide.impact : null;
     }
     this.previewG.clear();
     if (!this.previewPoints.length) return;
     if (mobileGuide) {
-      this.previewG.fillStyle(0xffedc8,0.88);
       let lastDot: { x: number; y: number } | undefined;
       for (const point of this.previewPoints) {
-        if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 22) {
-          this.previewG.fillCircle(point.x,point.y,4.6);
+        if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 23) {
+          this.previewG.fillStyle(0x151229,0.86);
+          this.previewG.fillCircle(point.x,point.y,6.8);
+          this.previewG.fillStyle(0xfff2ca,0.98);
+          this.previewG.fillCircle(point.x,point.y,4.4);
           lastDot = point;
         }
+      }
+      if (this.guideImpact) {
+        this.previewG.lineStyle(5,0x181227,0.84);
+        this.previewG.strokeCircle(this.guideImpact.x,this.guideImpact.y,12);
+        this.previewG.lineStyle(2.4,0xffd884,0.96);
+        this.previewG.strokeCircle(this.guideImpact.x,this.guideImpact.y,12);
+        this.previewG.strokeCircle(this.guideImpact.x,this.guideImpact.y,4);
       }
       return;
     }
@@ -542,6 +595,17 @@ export class BattleScene extends Phaser.Scene {
         this.spawnExplosionFx(ev.x, ev.y, 22, 'none');
         break;
       }
+      case 'field': {
+        const info=FIELD_INFO[ev.kind];
+        this.spawnRing(ev.x,ev.y,52,info.color);
+        this.floatText(ev.x,ev.y-22,info.name,'#fff6cb',17);
+        break;
+      }
+      case 'shotBonus': {
+        const t=sim.mobileById(ev.targetId);
+        if(t)this.floatText(t.x,t.y-62,`${ev.label} +${ev.percent}%`,'#ffdf8c',18);
+        break;
+      }
       case 'bounce':
         this.spawnRing(ev.x, ev.y, 22, 0xa5d8ff);
         break;
@@ -586,10 +650,6 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'message':
         pushBattleMessage(ev.text);
-        break;
-      case 'turnStart':
-        this.camX = WORLD_W / 2;
-        this.camY = WORLD_H / 2;
         break;
       default:
         break;

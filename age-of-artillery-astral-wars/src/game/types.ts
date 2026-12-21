@@ -125,6 +125,9 @@ export interface MapLayout {
   gapChance: number;
 }
 
+export type FieldKind = 'tornado' | 'thunder' | 'laser' | 'solar' | 'lunar';
+export interface FieldZone { kind: FieldKind; x: number; width: number; top: number; bottom: number; }
+
 export interface MapConfig {
   id: string;
   name: string;
@@ -139,6 +142,7 @@ export interface MapConfig {
     ground1: number; ground2: number; top: number; accent: number;
   };
   phenomenaNote: string;
+  zone?: FieldZone;
 }
 
 export interface ItemConfig {
@@ -203,6 +207,7 @@ export interface ProjectileRuntime {
   bouncesLeft: number;
   pierceLeft: number;
   piercedTargets: string[];
+  fieldTouched?: boolean;
   stuck: boolean;
   fuseLeft: number;
   dead: boolean;
@@ -257,6 +262,8 @@ export type BattlePhase = 'idle' | 'aim' | 'flying' | 'over';
 export type BattleEvent =
   | { type: 'turnStart'; mobileId: string; wind: WindState }
   | { type: 'windGust'; factor: number }
+  | { type: 'field'; kind: FieldKind; x: number; y: number }
+  | { type: 'shotBonus'; label: string; percent: number; targetId: string }
   | { type: 'shot'; mobileId: string; shotId: string; angle: number; power: number }
   | { type: 'explosion'; x: number; y: number; radius: number; config: ProjectileConfig }
   | { type: 'hit'; targetId: string; damage: number; crit: boolean; absorbed: number }
@@ -289,6 +296,7 @@ export interface BattleOptions {
     spawnIndex: number;
   }>;
   fixedWind?: WindState;
+  fields?: boolean;
   turnSeconds: number;
   lesson?: LessonConfig;
   targetOnly?: boolean;

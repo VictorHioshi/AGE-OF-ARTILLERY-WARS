@@ -2,6 +2,22 @@ import type { PilotConfig } from '../types';
 
 export const PILOTS: PilotConfig[] = [
   {
+    id:'solen', name:'Solén', title:'Cartógrafo del amanecer', rarity:'R', element:'holy', faction:'Vigías del Alba',
+    story:'Mide la luz de los viejos observatorios para guiar a las patrullas por los caminos de polvo.',
+    personality:'Este piloto apunta cada ruta que no vuelve a recorrer.',
+    quote:'Un faro solo vale si alguien lo ve.',
+    colors:{hair:0xf4c26c,eyes:0x55c89b,outfit:0x443044,accent:0xffd577},
+    passive:{type:'xpBonus',value:.04,desc:'Gana 4% más de experiencia de cuenta.'},
+  },
+  {
+    id:'nera', name:'Nera', title:'Vigía de la marea lunar', rarity:'R', element:'ice', faction:'Vigías del Ocaso',
+    story:'Custodia los puentes del Jardín Lunar y guía a los viajeros cuando el suelo deja de verse.',
+    personality:'Callada, precisa y de humor seco.',
+    quote:'Si no ves el puente, mira el reflejo.',
+    colors:{hair:0xb0d1fa,eyes:0xe5a3fd,outfit:0x242b54,accent:0xa5deff},
+    passive:{type:'chargeBonus',value:1,desc:'Gana +1 de carga de SS al comenzar sus turnos.'},
+  },
+  {
     id: 'seraphina',
     name: 'Seraphina',
     title: 'Emperatriz Glacial',
@@ -115,3 +131,5 @@ export function getPilot(id: string | null): PilotConfig | null {
   if (!id) return null;
   return PILOT_MAP[id] ?? null;
 }
+
+export const STARTER_PILOT_IDS = ['raven','solen','nera'] as const;

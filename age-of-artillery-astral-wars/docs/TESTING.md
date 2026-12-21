@@ -105,3 +105,7 @@ Antes de entrar a la partida, seleccionar otro Mobile y verificar que sus tres n
 En móvil, arrastrar sobre el campo modifica ángulo y potencia según la distancia. La curva punteada ignora el viento, el disparo real no. Verificar que mantener el botón de disparo quieto no cambia la potencia y soltarlo encima confirma un solo tiro; cancelar no consume turno ni disparo. Las flechas de movimiento y S1/S2/SS están en una sola fila. El teclado de PC conserva la carga por tiempo.
 
 La puntería móvil es relativa al lugar donde comienza el arrastre. Verificar que un toque corto no cambia nada, que el mismo desplazamiento desde dos puntos modifica el tiro de forma idéntica y que cancelar restaura ángulo y potencia. Soltar el arrastre deja el ajuste guardado sin disparar. El cañón no cambia de lado por atravesar la pantalla.
+
+### Duelo Astral: fenómenos y guía
+
+Verificar los 11 mapas y los cinco campos (tornado, trueno, láser, solar, lunar). Los campos no se acumulan al quedarse dentro de la zona. La guía sin viento sigue usando el terreno y el efecto de campo; el disparo real sí recibe viento. En móvil, un arrastre vertical cambia solo el ángulo y uno horizontal solo la potencia. En navegador se probó Nera con Celestia en Luz Lunar, viento 0, disparo del bot y recuperación del turno, y la guía con viento en práctica. No es una prueba en un teléfono físico.

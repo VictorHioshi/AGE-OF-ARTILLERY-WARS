@@ -16,6 +16,7 @@ import { getPilot } from '../data/pilots';
 import { clamp, dist, makeRng, Rng } from '../math';
 import { effectiveProjectile, inTrueAngle, muzzleOf, slowFactor } from './projectile-utils';
 import { runBotTurn } from '../ai/bot';
+import { shotRank } from './shot-rank';
 
 const CHARGE_SECONDS = 1.4;
 
@@ -42,6 +43,8 @@ export class BattleSim {
   readonly map: MapConfig;
   readonly terrain: Terrain;
   readonly gravity: number;
+  readonly field: MapConfig['zone'];
+  lastPlayerBonus: {label: string; percent: number} | null = null;
   private readonly fixedWind: WindState | null;
   readonly spawnPoints: Vec2[];
   readonly seed: number;
@@ -99,6 +102,7 @@ export class BattleSim {
     this.rng = makeRng(opts.seed);
     this.map = getMap(opts.mapId);
     this.gravity = this.lesson?.gravity ?? this.map.gravity;
+    this.field = this.lesson || opts.fields === false ? undefined : this.map.zone;
     this.fixedWind = opts.fixedWind ? { ...opts.fixedWind } :
       this.lesson ? { ...this.lesson.wind, gust: 1 } : null;
     const built = buildTerrain(this.map, opts.seed);
@@ -364,6 +368,7 @@ export class BattleSim {
     const power = clamp(m.power, MIN_POWER, MAX_POWER);
     m.prevAngle = angle;
     m.prevPower = power;
+    if (!m.isBot) this.lastPlayerBonus = null;
     this.lastShotAngle = angle;
     this.lastShotOrigin = muzzleOf(m);
     const config = effectiveProjectile(m, shot);
@@ -616,6 +621,7 @@ export class BattleSim {
       solid: (x: number, y: number) => this.terrain.solidAt(x, y),
       windAccel: (sensitivity: number) => windAccel(this.wind, sensitivity),
       gravity: () => this.gravity,
+      field: this.field,
       mobileAt: (x: number, y: number, extra: number) => this.mobileAt(x, y, extra, excludeId),
     };
   }
@@ -633,8 +639,11 @@ export class BattleSim {
 
   private handleProjectileEvent(ev: import('../ballistics/engine').ProjectileEvent, p: import('../types').ProjectileRuntime): void {
     switch (ev.type) {
+      case 'field':
+        this.emit(ev);
+        break;
       case 'explosion': {
-        this.explode(ev.x, ev.y, ev.config, p.ownerId, p.ownerTeam);
+        this.explode(ev.x, ev.y, ev.config, p.ownerId, p.ownerTeam,ev.directTargetId);
         this.lastImpact = { x: ev.x, y: ev.y };
         if (ev.config.fragments) this.spawnSubmunitions(ev.x, ev.y, ev.config, p, 'fragment');
         break;
@@ -652,7 +661,8 @@ export class BattleSim {
           const allied = target.team === p.ownerTeam;
           if (allied && this.friendlyFire === 'none') break;
           const multiplier = allied && this.friendlyFire === 'half' ? 0.5 : 1;
-          this.applyDamage(target, p.config.damage * 0.6 * multiplier, {
+          const bonus = this.impactBonus(p.ownerId,target,!allied && p.config.damage > 0,true);
+          this.applyDamage(target, p.config.damage * 0.6 * multiplier * (1+bonus), {
             element: p.config.element, sourceX: ev.x, sourceY: ev.y,
             team: p.ownerTeam, ownerId: p.ownerId, crit: false,
           });
@@ -831,7 +841,17 @@ export class BattleSim {
     this.emit({ type: 'status', targetId: m.id, kind: status.kind });
   }
 
-  private explode(x: number, y: number, config: ProjectileConfig, ownerId: string, ownerTeam: number): void {
+  private impactBonus(ownerId: string,target: BattleMobile,eligible: boolean,direct: boolean): number {
+    const owner = this.mobileById(ownerId);
+    if (!eligible || this.mode === 'lesson' || !owner || owner.prevAngle === null) return 0;
+    const rank = shotRank(owner.prevAngle,direct);
+    const data = {label:rank.label,percent:Math.round(rank.damage*100)};
+    if (!owner.isBot && (!this.lastPlayerBonus || data.percent > this.lastPlayerBonus.percent)) this.lastPlayerBonus = data;
+    this.emit({type:'shotBonus',targetId:target.id,...data});
+    return rank.damage;
+  }
+
+  private explode(x: number, y: number, config: ProjectileConfig, ownerId: string, ownerTeam: number,directTargetId?: string): void {
     const owner = this.mobileById(ownerId);
     if (config.carveRadius > 0) {
       const removed = this.terrain.carveCircle(x, y, config.carveRadius);
@@ -857,8 +877,9 @@ export class BattleSim {
         } else {
           raw *= 0.55;
         }
+        const bonus = this.impactBonus(ownerId,m,m.team !== ownerTeam,directTargetId === m.id);
         const crit = this.rng() < critChance;
-        this.applyDamage(m, raw, {
+        this.applyDamage(m, raw*(1+bonus), {
           element: config.element, sourceX: x, sourceY: y,
           team: ownerTeam, ownerId, crit,
         });
@@ -1184,6 +1205,7 @@ export class BattleSim {
       facing: m.facing,
       config,
       wind: mode === 'noWind' ? { strength: 0, dir: 0, gust: 1 } : this.wind,
+      field: this.field,
       gravity: this.gravity,
       solid: (x, y) => this.terrain.solidAt(x, y),
       mobileAt: (x, y, extra) => this.mobileAt(x, y, extra, m.id),
