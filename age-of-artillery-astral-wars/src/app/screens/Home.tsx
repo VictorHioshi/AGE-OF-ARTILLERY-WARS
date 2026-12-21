@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { MAPS } from '../../game/data/maps';
 import { MOBILES } from '../../game/data/mobiles';
 import { getPilot } from '../../game/data/pilots';
@@ -32,6 +33,7 @@ export default function Home() {
   const cfg = useGame((s) => s.battleConfig);
   const setCfg = useGame((s) => s.setBattleConfig);
   const mastery = useGame((s) => s.mastery);
+  const [showSetup, setShowSetup] = useState(false);
 
   const pilot = getPilot(selectedPilotId);
   const mobile = MOBILES.find((m) => m.id === selectedMobileId) ?? MOBILES[0];
@@ -49,6 +51,8 @@ export default function Home() {
           </p>
           <div className="hero-actions">
             <button className="btn primary big" onClick={() => startBattle()}>Jugar</button>
+            <button type="button" className="btn mobile-setup-toggle" aria-expanded={showSetup} aria-controls="match-setup"
+              onClick={() => setShowSetup(!showSetup)}>Configurar partida</button>
             <button className="btn" onClick={() => navigate('academy')}>Academia Astral</button>
             <button className="btn" onClick={() => navigate('lab')}>Laboratorio</button>
           </div>
@@ -68,9 +72,10 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="panel setup">
+      <section id="match-setup" className={`panel setup${showSetup ? ' mobile-setup-open' : ''}`}>
         <div className="section-title">
           <h2>Preparar partida</h2>
+          <button type="button" className="btn mobile-setup-close" onClick={() => setShowSetup(false)}>Volver</button>
           <p>Partida local contra bots con el motor balístico real. El multijugador online queda preparado para la Fase C.</p>
         </div>
         <div className="setup-grid">

@@ -672,8 +672,8 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     const z = this.zoomLevel;
-    const halfW = WORLD_W / (2 * z);
-    const halfH = WORLD_H / (2 * z);
+    const halfW = Math.min(WORLD_W / 2, this.cameras.main.width / (2 * z));
+    const halfH = Math.min(WORLD_H / 2, this.cameras.main.height / (2 * z));
     tx = Phaser.Math.Clamp(tx, halfW, WORLD_W - halfW);
     ty = Phaser.Math.Clamp(ty, halfH, WORLD_H - halfH);
     this.camX += (tx - this.camX) * Math.min(1, dt * 6);

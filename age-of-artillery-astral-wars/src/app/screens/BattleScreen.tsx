@@ -127,6 +127,7 @@ export default function BattleScreen() {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [zoom, setZoomState] = useState(1);
+  const [controlsOpen, setControlsOpen] = useState(false);
 
   useEffect(() => {
     selectedShotRef.current = selectedShot;
@@ -145,6 +146,7 @@ export default function BattleScreen() {
     movePointer.current = null;
     keyboardCharge.current = false;
     setSelectedShot('s1');
+    setControlsOpen(false);
   }, [session]);
 
   // Crea la simulación y el juego de Phaser. La escena es la única que llama sim.step().
@@ -215,22 +217,40 @@ export default function BattleScreen() {
     }
     sim.previewEnabled = st.settings.trajectoryHelp && (sim.mode === 'training' || sim.mode === 'lesson');
     bridge.sim = sim;
-    bridge.zoom = 1;
-    setZoomState(1);
+    const phoneLayout = window.matchMedia("(max-width: 650px), (max-height: 550px) and (max-width: 1050px)");
+    const viewSize = () => {
+      const rect = container.getBoundingClientRect();
+      const ratio = rect.width / Math.max(1, rect.height);
+      if (!phoneLayout.matches) return { width: 1920, height: 1080 };
+      if (ratio > 16/9) return { width: 1920, height: Math.max(410, Math.round(1920 / ratio)) };
+      return { width: Math.min(1920, Math.max(960, Math.round(1080 * ratio))), height: 1080 };
+    };
+    const initialZoom = phoneLayout.matches ? 1.25 : 1;
+    bridge.zoom = initialZoom;
+    setZoomState(initialZoom);
 
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: container,
-      width: 1920,
-      height: 1080,
+      ...viewSize(),
       backgroundColor: '#0a0718',
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: [BattleScene],
       render: { antialias: true },
     });
     gameRef.current = game;
+    const resize = new ResizeObserver(() => {
+      const next = viewSize();
+      if (game.scale.gameSize.width !== next.width || game.scale.gameSize.height !== next.height) {
+        game.scale.setGameSize(next.width,next.height);
+      } else {
+        game.scale.refresh();
+      }
+    });
+    resize.observe(container);
 
     return () => {
+      resize.disconnect();
       game.destroy(true);
       bridge.sim = null;
       bridge.scene = null;
@@ -372,11 +392,57 @@ export default function BattleScreen() {
   const playerWin = !!hud && hud.winnerTeam !== null && hud.winnerTeam === hud.playerTeam;
 
   return (
-    <div className="battle-screen">
+    <div className={`battle-screen${lesson ? ' battle-lesson' : ''}`}>
       <div ref={containerRef} className="battle-canvas" />
 
       {hud && (
         <div className="hud">
+          <div className="touch-rotate-note">Gira el teléfono para ver más del campo</div>
+          <header className="touch-status">
+            <div className="touch-status-reading">
+              <strong>{hud.phase === 'flying' ? 'En vuelo' : hud.activeIsBot ? 'Turno rival' : 'Tu turno'}</strong>
+              <span>{hud.mode === 'training' ? '∞' : `${Math.max(0, Math.ceil(hud.turnTime))} s`}</span>
+              <span title="Vida">♥ {Math.round(hud.hp)}</span>
+            </div>
+            <div className="touch-wind">Viento <strong>{hud.wind.strength} · {hud.wind.dir}°</strong></div>
+            <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
+              aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
+          </header>
+          {controlsOpen && (
+            <div className="touch-extras-backdrop">
+              <section id="battle-extras" className="touch-extras panel" aria-label="Opciones de combate">
+                <div className="touch-extras-head"><strong>Opciones de combate</strong>
+                  <button type="button" className="btn" onClick={() => setControlsOpen(false)}>Volver</button></div>
+                <p>Zoom del campo</p>
+                <div className="touch-extra-row">
+                  {[1, 1.25, 1.5].map((z) => <button key={z} type="button" className="btn"
+                    aria-pressed={zoom === z} onClick={() => applyZoom(z)}>{z}×</button>)}
+                </div>
+                <p>Objetos</p>
+                <div className="touch-extra-row">
+                  {itemButtons.length === 0 ? <span>Sin objetos</span> : itemButtons.map(([id, count]) => (
+                    <button key={id} className="btn" disabled={!hud.canAct} title={getItem(id).desc}
+                      onClick={() => { sim?.useItem(id); setControlsOpen(false); }}>
+                      {getItem(id).name} · {count}
+                    </button>
+                  ))}
+                </div>
+                {lesson && <div className="touch-lesson-hint">{lesson.theory[0]} <strong>{lesson.hint}</strong></div>}
+                <details className="touch-round-details">
+                  <summary>Información de la partida</summary>
+                  <p>Orden: {hud.queue.slice(0,6).map((q) => q.name).join(' → ')}</p>
+                  <ul>{hud.teamMobiles.map((m) => <li key={m.id}>{m.name}: {Math.round(m.hp)} / {m.maxHp} PV</li>)}</ul>
+                  <p>Tiro anterior: {sim?.playerMobile()?.prevAngle ?? '—'}° · {sim?.playerMobile()?.prevPower ?? '—'}%</p>
+                  {messages.length > 0 && <p>{messages[messages.length - 1]}</p>}
+                </details>
+                <div className="touch-extra-row">
+                  <button type="button" className="btn" disabled={!hud.canAct}
+                    onClick={() => { sim?.manualEndTurn(); setControlsOpen(false); }}>Terminar turno</button>
+                  <button type="button" className="btn" onClick={() => { closeLesson(); navigate('home'); }}>Salir</button>
+                </div>
+              </section>
+            </div>
+          )}
           <div className="hud-top-left">
             <div className="panel queue-panel">
               <div className="panel-label">Orden de turnos</div>
@@ -482,7 +548,7 @@ export default function BattleScreen() {
                 );
               })}
             </div>
-            <div className="item-row">
+            <div className="item-row desktop-battle-secondary">
               {itemButtons.map(([id, count]) => (
                 <button key={id} className="item-btn" disabled={!hud.canAct}
                   onClick={() => sim?.useItem(id)} title={getItem(id).desc}>
@@ -502,7 +568,7 @@ export default function BattleScreen() {
               >
                 Disparar
               </button>
-              <button className="btn small" disabled={!hud.canAct} onClick={() => sim?.manualEndTurn()}>
+              <button className="btn small desktop-battle-secondary" disabled={!hud.canAct} onClick={() => sim?.manualEndTurn()}>
                 Terminar turno
               </button>
             </div>

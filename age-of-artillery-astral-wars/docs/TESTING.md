@@ -93,3 +93,7 @@ npm run calibrate # regenera tablas de calibración con el motor
 Se ejecutaron 45 pruebas y compiló TypeScript/Vite. Los casos nuevos verifican ápice y racimo, impacto final en la curva, espejo y tiro vertical, una única colisión por objetivo perforado, cancelar toque sin gastar munición, viento y gravedad controlados, límite de movimiento parcial, coincidencia de origen previsto/real y rechazo de manifiestos de arte no válidos. Esta cifra no certifica Android físico.
 
 La compilación estática se probó en Chromium: guardar una trayectoria y cambiar la orientación en el laboratorio, turno del jugador y respuesta del bot en 1v1, inicio de una lección y disparo táctil en pantalla de 844×390. Una cancelación táctil conservó el contador en cero; un toque completo lo subió a uno. No se usó un Android físico.
+
+### Flujo móvil del combate
+
+En 844×390 y 667×375 el terreno debe ocupar el ancho entre márgenes, sin cubrir la fila táctil. En 390×844 se mantienen el ángulo, la potencia y el disparo, junto al aviso para girar. Revisar que el menú y la configuración abran aparte, y que cerrar Opciones devuelve el control. Una cancelación táctil no dispara; mantener y soltar dispara una vez. Comprobar también un disparo con barra espaciadora en escritorio.

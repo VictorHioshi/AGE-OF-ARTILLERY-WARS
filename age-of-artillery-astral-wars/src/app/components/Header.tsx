@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useGame, levelForXp, pilotDisplayName } from '../store';
 
 const NAV: Array<{ id: 'home' | 'hangar' | 'pilots' | 'mobiles' | 'academy' | 'lab' | 'gacha' | 'missions' | 'settings'; label: string }> = [
@@ -15,6 +16,8 @@ const NAV: Array<{ id: 'home' | 'hangar' | 'pilots' | 'mobiles' | 'academy' | 'l
 export default function Header() {
   const navigate = useGame((s) => s.navigate);
   const screen = useGame((s) => s.screen);
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => { setNavOpen(false); }, [screen]);
   const profile = useGame((s) => s.profile);
   const selectedPilotId = useGame((s) => s.selectedPilotId);
 
@@ -27,12 +30,14 @@ export default function Header() {
           <small>Astral Wars</small>
         </span>
       </div>
-      <nav className="topnav">
+      <button type="button" className="btn mobile-nav-toggle" aria-controls="game-navigation" aria-expanded={navOpen}
+        onClick={() => setNavOpen(!navOpen)}>Menú</button>
+      <nav id="game-navigation" className={`topnav${navOpen ? ' mobile-nav-open' : ''}`}>
         {NAV.map((n) => (
           <button
             key={n.id}
             className={`nav-btn${screen === n.id ? ' active' : ''}`}
-            onClick={() => navigate(n.id)}
+            onClick={() => { setNavOpen(false); navigate(n.id); }}
           >
             {n.label}
           </button>
