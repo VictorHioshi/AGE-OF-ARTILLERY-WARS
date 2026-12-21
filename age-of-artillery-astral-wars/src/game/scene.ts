@@ -7,6 +7,7 @@ import { pushBattleMessage } from '../app/bus';
 import { degToRad } from './math';
 import { assetUrl, assets, type ClipName } from './assets/registry';
 import { FIELD_INFO } from './weather/field';
+import { shotHandle } from './combat/aim-input';
 import { muzzleOf, weaponMount } from './combat/projectile-utils';
 
 interface MobileView {
@@ -499,11 +500,31 @@ export class BattleScene extends Phaser.Scene {
       this.guideImpact = null;
       return;
     }
+    if (mobileGuide) {
+      const mount = weaponMount(active);
+      const origin = {x:active.x,y:active.y+mount.y};
+      const h = shotHandle(active);
+      const x = origin.x+h.x, y = origin.y+h.y;
+      const u = 1/this.cameras.main.zoom;
+      const g = this.aimGuideG;
+      if (bridge.touchAim) {
+        g.lineStyle(2*u,0x9eefff,0.42);
+        g.lineBetween(origin.x,origin.y,x,y);
+      }
+      g.fillStyle(0x0c1f37,0.86);
+      g.fillCircle(x,y,27*u);
+      g.lineStyle(4*u,0x6cdef0,bridge.touchAim ? 1 : 0.9);
+      g.strokeCircle(x,y,26*u);
+      g.lineStyle(2*u,0xe2fbff,0.95);
+      g.strokeCircle(x,y,14*u);
+      g.fillStyle(0xd3f9ff,0.98);
+      g.fillCircle(x,y,5*u);
+    }
     const noWind = mobileGuide && !bridge.realPracticeGuide;
     const windKey = noWind ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
     const key = `${active.angle.toFixed(1)}|${active.power.toFixed(0)}|${windKey}|${sim.turnIndex}|${active.id}|${active.facing}|${Math.round(active.x)}|${Math.round(active.y)}|${bridge.previewWeapon}`;
     if (key !== this.previewKey && this.previewTimer <= 0) {
-      this.previewTimer = 0.035;
+      this.previewTimer = mobileGuide ? 0.016 : 0.035;
       this.previewKey = key;
       const guide = sim.getTrajectoryPreview(noWind ? 'noWind' : 'practice');
       this.previewPoints = guide?.points ?? [];
@@ -514,11 +535,11 @@ export class BattleScene extends Phaser.Scene {
     if (mobileGuide) {
       let lastDot: { x: number; y: number } | undefined;
       for (const point of this.previewPoints) {
-        if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 23) {
+        if (!lastDot || Math.hypot(point.x-lastDot.x,point.y-lastDot.y) >= 30) {
           this.previewG.fillStyle(0x151229,0.86);
-          this.previewG.fillCircle(point.x,point.y,6.8);
+          this.previewG.fillCircle(point.x,point.y,5.8);
           this.previewG.fillStyle(0xfff2ca,0.98);
-          this.previewG.fillCircle(point.x,point.y,4.4);
+          this.previewG.fillCircle(point.x,point.y,3.7);
           lastDot = point;
         }
       }

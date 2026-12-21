@@ -1267,3 +1267,13 @@ img.mobile-portrait, img.pilot-portrait { object-fit: contain; }
   .home .hero-art { order: 0; min-height: 186px; }
 }
 @media (max-width: 375px) { .touch-rank { display: none; } }
+
+.touch-aim-hint { display: none; }
+@media (max-width: 650px), (max-height: 550px) and (max-width: 1050px) {
+  .touch-aim-hint {
+    display: block; position: absolute; z-index: 1;
+    left: 50%; bottom: calc(var(--touch-bottom) + 5px); transform: translateX(-50%);
+    padding: 3px 8px; border-radius: 10px; background: #11182bbd;
+    color: #b5f0fc; white-space: nowrap; font-size: .64rem; pointer-events: none;
+  }
+}

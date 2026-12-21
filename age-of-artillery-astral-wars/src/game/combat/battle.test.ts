@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BattleSim } from './battle';
-import { relativeTouchAim, touchAimAt } from './aim-input';
+import { dragShotAim, shotHandle, touchAimAt } from './aim-input';
 import { simulateShot } from '../ballistics/engine';
 import { getLesson } from '../data/lessons';
 import { effectiveProjectile, muzzleOf } from './projectile-utils';
@@ -285,15 +285,30 @@ describe('guía táctil sin viento y potencia elegida', () => {
   });
 });
 
-describe('puntería relativa táctil', () => {
-  it('no cambia con un toque o temblor pequeño y separa los dos ejes', () => {
-    const initial = { angle:40,power:60 };
-    const limits = { angleMin:10,angleMax:85 };
-    expect(relativeTouchAim(initial,{x:0,y:0},limits)).toEqual(initial);
-    expect(relativeTouchAim(initial,{x:4,y:-4},limits)).toEqual(initial);
-    expect(relativeTouchAim(initial,{x:45,y:0},limits)).toEqual({angle:40,power:70});
-    expect(relativeTouchAim(initial,{x:0,y:-45},limits)).toEqual({angle:51,power:60});
-    expect(relativeTouchAim(initial,{x:-1000,y:-500},limits)).toEqual({angle:85,power:5});
+describe('mira táctil libre', () => {
+  const initial = { angle:40,power:60,facing:1 as const };
+  const limits = { angleMin:10,angleMax:85 };
+  it('el mando visible gira o cambia de alcance siguiendo el mismo gesto', () => {
+    const a = shotHandle(initial);
+    expect(dragShotAim(initial,{x:0,y:0},limits,1)).toEqual(initial);
+    const stronger = dragShotAim(initial,{x:a.x*.36,y:a.y*.36},limits,1);
+    expect(stronger.angle).toBe(40);
+    expect(stronger.power).toBeGreaterThan(85);
+    const high = shotHandle({...initial,angle:65});
+    expect(dragShotAim(initial,{x:high.x-a.x,y:high.y-a.y},limits,1))
+      .toEqual({angle:65,power:60,facing:1});
+  });
+  it('apunta a ambos lados y no titubea cerca de la vertical', () => {
+    const a = shotHandle(initial);
+    expect(dragShotAim(initial,{x:-2*a.x,y:0},limits,1)).toEqual({...initial,facing:-1});
+    expect(dragShotAim(initial,{x:-a.x-5,y:0},limits,1).facing).toBe(1);
+    expect(dragShotAim(initial,{x:-a.x+5,y:0},limits,-1).facing).toBe(-1);
+  });
+  it('respeta ángulos, potencia mínima y máxima', () => {
+    const a = shotHandle(initial);
+    expect(dragShotAim(initial,{x:2000,y:600},limits,1)).toEqual({angle:10,power:100,facing:1});
+    expect(dragShotAim(initial,{x:-a.x,y:-2000},limits,1)).toEqual({angle:85,power:100,facing:1});
+    expect(dragShotAim(initial,{x:-a.x+3,y:-a.y},limits,1).power).toBe(5);
   });
 });
 

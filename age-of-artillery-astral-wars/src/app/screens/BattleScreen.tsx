@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import Phaser from 'phaser';
 import { BattleScene } from '../../game/scene';
 import { BattleSim } from '../../game/combat/battle';
-import { aimDragAxis, relativeTouchAim, touchAimAt, type AimDragAxis } from '../../game/combat/aim-input';
+import { dragShotAim, touchAimAt, type ShotAim } from '../../game/combat/aim-input';
 import { bridge, setBridgeZoom } from '../../game/bridge';
 import { onBattleMessage } from '../bus';
 import { getLesson } from '../../game/data/lessons';
@@ -139,7 +139,7 @@ export default function BattleScreen() {
   const instantFire = useRef(false);
   const movePointer = useRef<number | null>(null);
   const aimPointer = useRef<number | null>(null);
-  const aimBaseline = useRef<{x: number; y: number; angle: number; power: number; mobileId: string; turn: number; axis: AimDragAxis | null} | null>(null);
+  const aimBaseline = useRef<(ShotAim & {x: number; y: number; worldPerPixel: number; mobileId: string; turn: number; dragging: boolean}) | null>(null);
   const keyboardCharge = useRef(false);
   const [selectedShot, setSelectedShot] = useState<ShotKey>('s1');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -372,6 +372,14 @@ export default function BattleScreen() {
       firePointer.current = null;
       movePointer.current = null;
       aimPointer.current = null;
+      const initial = aimBaseline.current;
+      const sim = bridge.sim;
+      if (bridge.mobileShotGuide && initial && sim?.phase === 'aim' &&
+          initial.turn === sim.turnIndex && initial.mobileId === sim.activeId) {
+        sim.setFacing(initial.facing);
+        sim.setAngle(initial.angle);
+        sim.setPower(initial.power);
+      }
       aimBaseline.current = null;
       bridge.touchAim = false;
       bridge.sim?.cancelCharge();
@@ -433,10 +441,14 @@ export default function BattleScreen() {
     if (bridge.mobileShotGuide) {
       if (!baseline || baseline.mobileId !== player.id || baseline.turn !== sim.turnIndex) return;
       const delta = {x:e.clientX-baseline.x,y:e.clientY-baseline.y};
-      baseline.axis ??= aimDragAxis(delta);
-      if (!baseline.axis) return;
-      const next = relativeTouchAim(baseline,delta,player.config,baseline.axis);
-      if (next.angle !== player.angle || next.power !== player.power) {
+      baseline.dragging ||= Math.hypot(delta.x,delta.y) >= 5;
+      if (!baseline.dragging) return;
+      const next = dragShotAim(baseline,{
+        x: delta.x * baseline.worldPerPixel,
+        y: delta.y * baseline.worldPerPixel,
+      },player.config,player.facing);
+      if (next.facing !== player.facing || next.angle !== player.angle || next.power !== player.power) {
+        sim.setFacing(next.facing);
         sim.setAngle(next.angle);
         sim.setPower(next.power);
         setHud(buildSnapshot(sim));
@@ -462,7 +474,11 @@ export default function BattleScreen() {
     const box = gameRef.current?.canvas.getBoundingClientRect();
     if (!sim || !player || player.isBot || !box || e.clientX < box.left || e.clientX > box.right ||
         e.clientY < box.top || e.clientY > box.bottom) return;
-    aimBaseline.current = { x:e.clientX,y:e.clientY,angle:player.angle,power:player.power,mobileId:player.id,turn:sim.turnIndex,axis:null };
+    const scene = bridge.scene;
+    if (!scene || box.width <= 0) return;
+    const worldWidth = scene.aimWorldAt(1,0).x - scene.aimWorldAt(0,0).x;
+    aimBaseline.current = { x:e.clientX,y:e.clientY,angle:player.angle,power:player.power,facing:player.facing,
+      mobileId:player.id,turn:sim.turnIndex,worldPerPixel:worldWidth/box.width,dragging:false };
     aimPointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     bridge.touchAim = true;
@@ -475,6 +491,7 @@ export default function BattleScreen() {
     else if (bridge.mobileShotGuide && sim?.phase === 'aim') {
       const initial = aimBaseline.current;
       if (initial && initial.turn === sim.turnIndex && initial.mobileId === sim.activeId) {
+        sim.setFacing(initial.facing);
         sim.setAngle(initial.angle);
         sim.setPower(initial.power);
         setHud(buildSnapshot(sim));
@@ -558,6 +575,7 @@ export default function BattleScreen() {
             <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
+          {hud.canAct && <div className="touch-aim-hint">Arrastra la mira azul · Suelta y dispara</div>}
           {hud.field && <div className="touch-field" title={hud.field.description}>{hud.field.name}</div>}
           {controlsOpen && (
             <div className="touch-extras-backdrop">
@@ -574,7 +592,7 @@ export default function BattleScreen() {
                   {[1, 1.25, 1.5].map((z) => <button key={z} type="button" className="btn"
                     aria-pressed={zoom === z} onClick={() => applyZoom(z)}>{z}×</button>)}
                 </div>
-                <p>Ajuste fino: arrastre vertical para el ángulo, horizontal para potencia, diagonal para ambos.</p>
+                <p>Arrastra la mira azul: gírala para cambiar el ángulo, aléjala para dar fuerza y acércala para quitarla. Suelta para fijar.</p>
                 <div className="touch-extra-row">
                   <button className="btn" aria-label="Bajar ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>−1°</button>
                   <button className="btn" aria-label="Subir ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>+1°</button>

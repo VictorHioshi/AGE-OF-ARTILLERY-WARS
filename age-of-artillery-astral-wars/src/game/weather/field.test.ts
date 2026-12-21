@@ -5,7 +5,6 @@ import { MAPS } from '../data/maps';
 import { buildTerrain } from '../terrain/terrain';
 import { applyField } from './field';
 import { shotRank } from '../combat/shot-rank';
-import { aimDragAxis, relativeTouchAim } from '../combat/aim-input';
 
 const sample = MAPS.filter(m=>m.zone);
 const zero={strength:0,dir:0,gust:1};
@@ -51,13 +50,5 @@ describe('lectura del tiro',()=>{
     const p=createProjectile(400,400,50,0,{...getProjectile('plasma'),pierce:0},'pilot',0,'s1');
     const out=stepProjectile(p,{solid:()=>false,windAccel:()=>({x:0,y:0}),gravity:()=>0,mobileAt:()=>({id:'target',x:400,y:400})});
     expect(out.find(e=>e.type==='explosion')).toMatchObject({directTargetId:'target'});
-  });
-  it('un gesto vertical no modifica potencia ni uno horizontal el ángulo',()=>{
-    const start={angle:42,power:61};const limits={angleMin:10,angleMax:85};
-    expect(aimDragAxis({x:5,y:6})).toBeNull();
-    expect(aimDragAxis({x:11,y:34})).toBe('angle');
-    expect(aimDragAxis({x:34,y:11})).toBe('power');
-    expect(relativeTouchAim(start,{x:30,y:-70},limits,'angle').power).toBe(61);
-    expect(relativeTouchAim(start,{x:70,y:-30},limits,'power').angle).toBe(42);
   });
 });

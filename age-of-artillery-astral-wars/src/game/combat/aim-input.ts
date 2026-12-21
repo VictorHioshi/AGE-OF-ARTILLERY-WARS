@@ -1,4 +1,4 @@
-import { clamp } from '../math';
+import { clamp, degToRad } from '../math';
 import type { BattleMobile } from '../types';
 import { MIN_POWER, MAX_POWER } from '../ballistics/engine';
 import { weaponMount } from './projectile-utils';
@@ -17,29 +17,37 @@ export function touchAimAt(mobile: BattleMobile, point: { x: number; y: number }
   return { facing, angle: clamp(Math.round(angle),mobile.config.angleMin,mobile.config.angleMax), power };
 }
 
-export type AimDragAxis = 'angle' | 'power' | 'both';
+export type ShotAim = Pick<BattleMobile, 'angle' | 'power' | 'facing'>;
 
-export function aimDragAxis(delta: {x:number; y:number}): AimDragAxis | null {
-  const x = Math.abs(delta.x), y = Math.abs(delta.y);
-  if (Math.max(x,y) < 9) return null;
-  if (x > y*1.55) return 'power';
-  if (y > x*1.55) return 'angle';
-  return 'both';
+const HANDLE_MIN = 82;
+const HANDLE_PER_POWER = 3.05;
+const SWITCH_MARGIN = 22;
+
+/** The visible handle and pointer input share the same angle/radius mapping. */
+export function shotHandle(aim: ShotAim) {
+  const rad = degToRad(aim.angle);
+  const distance = HANDLE_MIN + aim.power * HANDLE_PER_POWER;
+  return { x: Math.cos(rad) * distance * aim.facing, y: -Math.sin(rad) * distance };
 }
 
-/** Mobile: adjust the saved aim from a finger delta, not where it lands. */
-export function relativeTouchAim(
-  start: Pick<BattleMobile,'angle' | 'power'>,
+/** Move the handle as a single vector. The gesture never chooses or locks an axis. */
+export function dragShotAim(
+  initial: ShotAim,
   delta: { x: number; y: number },
   limits: { angleMin: number; angleMax: number },
-  axis: AimDragAxis = 'both',
-): { angle: number; power: number } {
-  const dead = (v: number) => {
-    if (!Number.isFinite(v) || Math.abs(v) <= 5) return 0;
-    return Math.sign(v)*(Math.abs(v)-5);
-  };
+  currentFacing: ShotAim['facing'],
+): ShotAim {
+  const start = shotHandle(initial);
+  const baseline = { angle:initial.angle,power:initial.power,facing:initial.facing };
+  const x = start.x + delta.x;
+  const y = Math.min(0, start.y + delta.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || (delta.x === 0 && delta.y === 0)) return baseline;
+  const facing = x > SWITCH_MARGIN ? 1 : x < -SWITCH_MARGIN ? -1 : currentFacing;
+  const radius = Math.hypot(x,y);
+  const angle = radius < 10 ? initial.angle : Math.atan2(-y,Math.abs(x)) * 180 / Math.PI;
   return {
-    angle: clamp(Math.round(start.angle - (axis === 'power' ? 0 : dead(delta.y)*0.28)),limits.angleMin,limits.angleMax),
-    power: clamp(Math.round(start.power + (axis === 'angle' ? 0 : dead(delta.x)*0.26)),MIN_POWER,MAX_POWER),
+    facing,
+    angle: clamp(Math.round(angle),limits.angleMin,limits.angleMax),
+    power: clamp(Math.round((radius-HANDLE_MIN)/HANDLE_PER_POWER),MIN_POWER,MAX_POWER),
   };
 }
