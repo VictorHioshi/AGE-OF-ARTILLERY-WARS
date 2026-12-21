@@ -103,3 +103,5 @@ Antes de entrar a la partida, seleccionar otro Mobile y verificar que sus tres n
 ### Tiro táctil sin carga temporizada
 
 En móvil, arrastrar sobre el campo modifica ángulo y potencia según la distancia. La curva punteada ignora el viento, el disparo real no. Verificar que mantener el botón de disparo quieto no cambia la potencia y soltarlo encima confirma un solo tiro; cancelar no consume turno ni disparo. Las flechas de movimiento y S1/S2/SS están en una sola fila. El teclado de PC conserva la carga por tiempo.
+
+La puntería móvil es relativa al lugar donde comienza el arrastre. Verificar que un toque corto no cambia nada, que el mismo desplazamiento desde dos puntos modifica el tiro de forma idéntica y que cancelar restaura ángulo y potencia. Soltar el arrastre deja el ajuste guardado sin disparar. El cañón no cambia de lado por atravesar la pantalla.

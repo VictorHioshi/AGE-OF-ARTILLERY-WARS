@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import Phaser from 'phaser';
 import { BattleScene } from '../../game/scene';
 import { BattleSim } from '../../game/combat/battle';
-import { touchAimAt } from '../../game/combat/aim-input';
+import { relativeTouchAim, touchAimAt } from '../../game/combat/aim-input';
 import { bridge, setBridgeZoom } from '../../game/bridge';
 import { onBattleMessage } from '../bus';
 import { getLesson } from '../../game/data/lessons';
@@ -131,6 +131,7 @@ export default function BattleScreen() {
   const instantFire = useRef(false);
   const movePointer = useRef<number | null>(null);
   const aimPointer = useRef<number | null>(null);
+  const aimBaseline = useRef<{x: number; y: number; angle: number; power: number; mobileId: string; turn: number} | null>(null);
   const keyboardCharge = useRef(false);
   const [selectedShot, setSelectedShot] = useState<ShotKey>('s1');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -179,6 +180,7 @@ export default function BattleScreen() {
     firePointer.current = null;
     movePointer.current = null;
     aimPointer.current = null;
+    aimBaseline.current = null;
     bridge.touchAim = false;
     bridge.followCamera = false;
     setFollowCamera(false);
@@ -356,6 +358,7 @@ export default function BattleScreen() {
       firePointer.current = null;
       movePointer.current = null;
       aimPointer.current = null;
+      aimBaseline.current = null;
       bridge.touchAim = false;
       bridge.sim?.cancelCharge();
       bridge.sim?.setMoveDir(0);
@@ -412,6 +415,17 @@ export default function BattleScreen() {
     const canvas = gameRef.current?.canvas;
     if (!player || !player.alive || player.isBot || !sim || sim.phase !== 'aim' || !scene || !canvas ||
         firePointer.current !== null || keyboardCharge.current) return;
+    const baseline = aimBaseline.current;
+    if (bridge.mobileShotGuide) {
+      if (!baseline || baseline.mobileId !== player.id || baseline.turn !== sim.turnIndex) return;
+      const next = relativeTouchAim(baseline,{ x:e.clientX-baseline.x,y:e.clientY-baseline.y },player.config);
+      if (next.angle !== player.angle || next.power !== player.power) {
+        sim.setAngle(next.angle);
+        sim.setPower(next.power);
+        setHud(buildSnapshot(sim));
+      }
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const x = (e.clientX-rect.left)/rect.width;
@@ -421,23 +435,36 @@ export default function BattleScreen() {
     if (!aim) return;
     sim.setFacing(aim.facing);
     sim.setAngle(aim.angle);
-    if (bridge.mobileShotGuide) sim.setPower(aim.power);
     setHud(buildSnapshot(sim));
   };
 
   const aimStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !hud?.canAct || controlsOpen || aimPointer.current !== null ||
         firePointer.current !== null || movePointer.current !== null || keyboardCharge.current) return;
+    const player = sim?.activeMobile();
+    const box = gameRef.current?.canvas.getBoundingClientRect();
+    if (!sim || !player || player.isBot || !box || e.clientX < box.left || e.clientX > box.right ||
+        e.clientY < box.top || e.clientY > box.bottom) return;
+    aimBaseline.current = { x:e.clientX,y:e.clientY,angle:player.angle,power:player.power,mobileId:player.id,turn:sim.turnIndex };
     aimPointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     bridge.touchAim = true;
-    aimAtPointer(e);
+    if (!bridge.mobileShotGuide) aimAtPointer(e);
   };
 
   const aimStop = (e: ReactPointerEvent<HTMLDivElement>, release: boolean) => {
     if (aimPointer.current !== e.pointerId) return;
     if (release) aimAtPointer(e);
+    else if (bridge.mobileShotGuide && sim?.phase === 'aim') {
+      const initial = aimBaseline.current;
+      if (initial && initial.turn === sim.turnIndex && initial.mobileId === sim.activeId) {
+        sim.setAngle(initial.angle);
+        sim.setPower(initial.power);
+        setHud(buildSnapshot(sim));
+      }
+    }
     aimPointer.current = null;
+    aimBaseline.current = null;
     bridge.touchAim = false;
   };
 
@@ -453,7 +480,7 @@ export default function BattleScreen() {
     sim?.setMoveDir(0);
   };
   const fireStart = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || firePointer.current !== null || keyboardCharge.current || !sim || !hud?.canAct) return;
+    if (e.button !== 0 || firePointer.current !== null || aimPointer.current !== null || keyboardCharge.current || !sim || !hud?.canAct) return;
     const instant = bridge.mobileShotGuide;
     if (!instant && !sim.beginCharge()) return;
     instantFire.current = instant;
@@ -523,12 +550,13 @@ export default function BattleScreen() {
                   {[1, 1.25, 1.5].map((z) => <button key={z} type="button" className="btn"
                     aria-pressed={zoom === z} onClick={() => applyZoom(z)}>{z}×</button>)}
                 </div>
-                <p>Ajuste fino</p>
+                <p>Ajuste fino: arrastra arriba/abajo para el ángulo y a los lados para la potencia.</p>
                 <div className="touch-extra-row">
                   <button className="btn" aria-label="Bajar ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>−1°</button>
                   <button className="btn" aria-label="Subir ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>+1°</button>
                   <button className="btn" aria-label="Bajar potencia un punto" disabled={!hud.canAct} onClick={() => sim?.setPower(Math.max(5,hud.power-1))}>−1%</button>
                   <button className="btn" aria-label="Subir potencia un punto" disabled={!hud.canAct} onClick={() => sim?.setPower(Math.min(100,hud.power+1))}>+1%</button>
+                  <button className="btn" disabled={!hud.canAct} onClick={() => { sim?.setFacing(); setControlsOpen(false); }}>Girar Mobile</button>
                 </div>
                 <p>Objetos</p>
                 <div className="touch-extra-row">

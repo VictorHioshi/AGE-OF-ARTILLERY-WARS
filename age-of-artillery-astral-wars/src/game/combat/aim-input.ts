@@ -16,3 +16,19 @@ export function touchAimAt(mobile: BattleMobile, point: { x: number; y: number }
   const power = clamp(Math.round(reach / 3.65), MIN_POWER, MAX_POWER);
   return { facing, angle: clamp(Math.round(angle),mobile.config.angleMin,mobile.config.angleMax), power };
 }
+
+/** Mobile: adjust the saved aim from a finger delta, not where it lands. */
+export function relativeTouchAim(
+  start: Pick<BattleMobile,'angle' | 'power'>,
+  delta: { x: number; y: number },
+  limits: { angleMin: number; angleMax: number },
+): { angle: number; power: number } {
+  const dead = (v: number) => {
+    if (!Number.isFinite(v) || Math.abs(v) <= 5) return 0;
+    return Math.sign(v)*(Math.abs(v)-5);
+  };
+  return {
+    angle: clamp(Math.round(start.angle - dead(delta.y)*0.28),limits.angleMin,limits.angleMax),
+    power: clamp(Math.round(start.power + dead(delta.x)*0.26),MIN_POWER,MAX_POWER),
+  };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BattleSim } from './battle';
-import { touchAimAt } from './aim-input';
+import { relativeTouchAim, touchAimAt } from './aim-input';
 import { simulateShot } from '../ballistics/engine';
 import { getLesson } from '../data/lessons';
 import { effectiveProjectile, muzzleOf } from './projectile-utils';
@@ -282,5 +282,17 @@ describe('guía táctil sin viento y potencia elegida', () => {
     expect(near.power).toBeGreaterThanOrEqual(5);
     expect(far.power).toBeGreaterThan(near.power);
     expect(touchAimAt(player,{ x:player.x+900,y:player.y-600 })?.power).toBe(100);
+  });
+});
+
+describe('puntería relativa táctil', () => {
+  it('no cambia con un toque o temblor pequeño y separa los dos ejes', () => {
+    const initial = { angle:40,power:60 };
+    const limits = { angleMin:10,angleMax:85 };
+    expect(relativeTouchAim(initial,{x:0,y:0},limits)).toEqual(initial);
+    expect(relativeTouchAim(initial,{x:4,y:-4},limits)).toEqual(initial);
+    expect(relativeTouchAim(initial,{x:45,y:0},limits)).toEqual({angle:40,power:70});
+    expect(relativeTouchAim(initial,{x:0,y:-45},limits)).toEqual({angle:51,power:60});
+    expect(relativeTouchAim(initial,{x:-1000,y:-500},limits)).toEqual({angle:85,power:5});
   });
 });
