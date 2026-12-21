@@ -2,7 +2,22 @@ import type { MapConfig } from '../types';
 
 // Mapas generados proceduralmente a partir de esta configuración. El arte visual
 // es provisional (formas y paletas) hasta incorporar los assets finales.
+export const CLASSIC_MAP_ID = 'puerta-amanecer';
+
 const BASE_MAPS: MapConfig[] = [
+  {
+    id: CLASSIC_MAP_ID,
+    name: 'Puerta del Amanecer',
+    subtitle: 'Arena clásica · dos terrazas y un valle central',
+    theme: 'solaris',
+    gravity: 1150,
+    windMax: 18,
+    layout: { baseTopY: 776, islands: 0, islandYRange: [0,0], islandW: [0,0], islandH: [0,0], gapChance: 0 },
+    spawns: [{x:480,y:724},{x:680,y:724},{x:1240,y:724},{x:1440,y:724}],
+    palette: { sky1:0x152039,sky2:0x826177,far:0x384465,mid:0x574862,ground1:0x55465c,ground2:0x312c46,top:0xffc297,accent:0xffd9a3 },
+    compact: {left:320,right:1600,trainingX:1240},
+    phenomenaNote: 'Viento legible, terreno simétrico y cielo despejado para tiros altos.',
+  },
   {
     id: 'sakura',
     name: 'Santuario Sakura',

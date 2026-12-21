@@ -144,7 +144,7 @@ export class BattleSim {
 
     // Objetivo de entrenamiento / lección (dummy inmortal).
     if (this.mode === 'training') {
-      const x = 1500;
+      const x = this.map.compact?.trainingX ?? 1500;
       const y = (this.terrain.topYAt(x) ?? 760) - 24;
       this.addMobile({
         id: 'training-target', team: 1, mobileId: 'titan', pilotId: null,

@@ -159,6 +159,23 @@ export function buildTerrain(map: MapConfig, seed: number): {
   const rng = makeRng(seed);
   const terrain = new Terrain();
   const baseY = map.layout.baseTopY;
+  if (map.compact) {
+    const {left,right} = map.compact;
+    const center = (left+right)/2;
+    const half = (right-left)/2;
+    for (let x = left; x < right; x += CELL) {
+      // Flat starting terraces, a walkable slope and an open central valley.
+      const distance = Math.abs(x-center);
+      const ridge = clamp((distance-110)/145,0,1);
+      const edge = clamp((distance-(half-55))/55,0,1);
+      const y = baseY-52*ridge+20*edge;
+      const bottom = 954-145*(distance/half)**2 + 8*Math.cos((x-center)*.035);
+      for (let gy=Math.round(y/CELL); gy<Math.floor(bottom/CELL); gy++) {
+        terrain.setCell(Math.floor(x/CELL),gy,1);
+      }
+    }
+    return {terrain,spawnPoints:map.spawns.map(({x,y})=>({x,y:(terrain.topYAt(x) ?? y)-24}))};
+  }
 
   // Suelo base con leve ondulación.
   for (let gx = 0; gx < GRID_W; gx++) {

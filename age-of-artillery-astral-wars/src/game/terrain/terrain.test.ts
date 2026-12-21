@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Terrain, buildTerrain, CELL, GRID_W, WORLD_W } from './terrain';
-import { getMap } from '../data/maps';
+import { CLASSIC_MAP_ID, getMap } from '../data/maps';
 
 describe('terreno destructible', () => {
   it('carveCircle elimina celdas y cambia la colisión', () => {
@@ -46,4 +46,21 @@ describe('terreno destructible', () => {
     expect(t.solidCell(GRID_W, 0)).toBe(false);
     expect(CELL).toBe(4);
   });
+  it('mantiene la clásica simétrica, compacta, sin techo y con suelo destructible', () => {
+    const map=getMap(CLASSIC_MAP_ID);
+    const {terrain,spawnPoints}=buildTerrain(map,42);
+    const bounds=map.compact!;
+    expect(bounds.right-bounds.left).toBeLessThan(WORLD_W*.7);
+    expect(terrain.topYAt(bounds.left-CELL)).toBeNull();
+    expect(terrain.topYAt(bounds.right)).toBeNull();
+    expect(terrain.groundBelow(960,0)).toBe(776);
+    expect(spawnPoints.map(p=>p.y)).toEqual([700,700,700,700]);
+    for (const {x,y} of spawnPoints) {
+      expect(terrain.topYAt(x)).toBe(y+24);
+      expect(terrain.solidAt(x,y-100)).toBe(false);
+    }
+    expect(terrain.carveCircle(960,780,34)).toBeGreaterThan(0);
+    expect(terrain.topYAt(960)).toBeGreaterThan(800);
+  });
+
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAPS } from '../../game/data/maps';
+import { CLASSIC_MAP_ID, MAPS } from '../../game/data/maps';
 import { MOBILES } from '../../game/data/mobiles';
 import { getPilot } from '../../game/data/pilots';
 import { FIELD_INFO } from '../../game/weather/field';
@@ -44,6 +44,7 @@ export default function MatchSetup() {
               {MAPS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </label>
+          {arena.id !== CLASSIC_MAP_ID && <button type="button" className="btn small" onClick={() => setCfg({mapId: CLASSIC_MAP_ID})}>Elegir arena clásica</button>}
           <p className="note">{arena.zone && cfg.fieldEffects ? FIELD_INFO[arena.zone.kind].description : 'Sin fenómeno activo'}</p>
           <label className="toggle-row"><input type="checkbox" checked={cfg.fieldEffects} onChange={e => setCfg({fieldEffects: e.target.checked})}/> Fenómenos del campo</label>
         </div>

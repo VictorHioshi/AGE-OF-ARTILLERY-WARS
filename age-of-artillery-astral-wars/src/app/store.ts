@@ -4,6 +4,7 @@ import type { BotDifficulty, OwnedPilot } from '../game/types';
 import { idbStorage } from '../persistence/idb';
 import { PILOT_MAP, STARTER_PILOT_IDS } from '../game/data/pilots';
 import { MOBILES } from '../game/data/mobiles';
+import { CLASSIC_MAP_ID } from '../game/data/maps';
 import { ITEMS } from '../game/data/items';
 import { MISSION_DEFS, emptyMissionProgress, todayKey } from '../game/data/missions';
 import { MULTI_COST, SINGLE_COST, summon, type PullResult } from '../services/gacha';
@@ -90,7 +91,7 @@ export function levelForXp(xp: number): number {
 
 const defaultProfile: ProfileState = { name: 'Piloto Astral', xp: 0, coins: 400, gems: 600 };
 const defaultOwned: OwnedPilot[] = STARTER_PILOT_IDS.map(id => ({ id, affinity:1, count:1 }));
-const defaultBattle: BattleConfig = {mapId:'sakura', mode:'1v1', difficulty:'normal', windMode:'map', fieldEffects:true, guideWithWind:false};
+const defaultBattle: BattleConfig = {mapId:CLASSIC_MAP_ID, mode:'1v1', difficulty:'normal', windMode:'map', fieldEffects:true, guideWithWind:false};
 const defaultSettings: SettingsState = { quality: 'high', trajectoryHelp: true };
 
 export const useGame = create<GameStore>()(

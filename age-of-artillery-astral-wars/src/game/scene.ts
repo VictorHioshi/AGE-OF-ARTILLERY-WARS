@@ -206,6 +206,31 @@ export class BattleScene extends Phaser.Scene {
     sky.fillGradientStyle(p.sky1, p.sky1, p.sky2, p.sky2, 1);
     sky.fillRect(0, 0, WORLD_W, WORLD_H);
 
+    if (this.sim.map.compact) {
+      const g = this.add.graphics().setDepth(1);
+      const sunX = 1340, sunY = 248;
+      for (let i=5;i>0;i--) {
+        g.fillStyle(0xffaa78,.034);
+        g.fillCircle(sunX,sunY,114+i*20);
+      }
+      g.fillStyle(0xffcf9e,.88);
+      g.fillCircle(sunX,sunY,105);
+      g.lineStyle(2,0xffdfbb,.52);
+      g.strokeEllipse(sunX,sunY,448,69);
+      for (let i=0;i<9;i++) {
+        const x = i*240;
+        g.fillStyle(p.far,.88);
+        g.fillTriangle(x-220,776,x+55,485+((i*91)%190),x+280,776);
+        g.fillStyle(p.mid,.64);
+        g.fillTriangle(x-140,850,x+134,652+((i*53)%85),x+325,850);
+      }
+      for (let i=0;i<14;i++) {
+        const x=64+i*141, y=268+((i*117)%348);
+        g.lineStyle(2,0xf7bdba,.23);
+        g.lineBetween(x,y,x+36+i%3*17,y);
+      }
+      return;
+    }
     const stars = this.add.graphics().setDepth(1);
     stars.fillStyle(0xffffff, 0.5);
     for (let i = 0; i < 70; i++) {
@@ -832,7 +857,11 @@ export class BattleScene extends Phaser.Scene {
         ty = active.y - 40;
       }
     }
-    const z = this.zoomLevel;
+    const compact = sim.map.compact;
+    const naturalZoom = compact && !bridge.followCamera
+      ? Phaser.Math.Clamp(this.cameras.main.width/(compact.right-compact.left+260),1,1.23) : 1;
+    const z = this.zoomLevel*naturalZoom;
+    if (compact && !bridge.followCamera) ty = Math.max(ty, 560);
     const halfW = Math.min(WORLD_W / 2, this.cameras.main.width / (2 * z));
     const halfH = Math.min(WORLD_H / 2, this.cameras.main.height / (2 * z));
     if (sim.mode === 'training' && !bridge.followCamera) {

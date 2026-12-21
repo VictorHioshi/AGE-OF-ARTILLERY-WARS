@@ -272,7 +272,7 @@ export default function BattleScreen() {
       } else {
         sim = new BattleSim({
           ...conditions, mapId: cfg.mapId, seed, mode: 'solo', friendlyFire: 'none',
-          turnSeconds: 30, players: [player, bot(1, 1)],
+          turnSeconds: 30, players: [{...player, spawnIndex: 1}, bot(1, 2)],
         });
       }
     }

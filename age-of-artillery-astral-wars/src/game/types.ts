@@ -143,6 +143,7 @@ export interface MapConfig {
   };
   phenomenaNote: string;
   zone?: FieldZone;
+  compact?: { left: number; right: number; trainingX: number };
 }
 
 export interface ItemConfig {
