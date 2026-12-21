@@ -383,3 +383,38 @@ describe('regla del campo y calibración de viento', () => {
     expect(duel.getTrajectoryPreview('compare')).toBeNull();
   });
 });
+
+describe('asistencia de tiro solo en práctica', () => {
+  function training() {
+    return new BattleSim({mapId:'sakura',seed:42,mode:'training',friendlyFire:'none',
+      turnSeconds:3600,fields:false,players:[{mobileId:'drakonyx',team:0,
+        pilotId:'raven',isBot:false,items:[],spawnIndex:0}]});
+  }
+
+  it('ajusta con viento real, no dispara por su cuenta y el tiro confirmado daña al objetivo', () => {
+    const sim = training();
+    expect(sim.setPracticeWind(4,0)).toBe(true);
+    const a = sim.aimAtPracticeTarget()!;
+    expect(a).toBeTruthy();
+    expect(sim.assistedPracticeAim).toEqual(a);
+    expect(sim.playerMobile()?.shotsFired).toBe(0);
+    const dummy = sim.mobileById(a.targetId)!;
+    const hp = dummy.hp;
+    expect(sim.fire('s1')).toBe(true);
+    expect(sim.assistedPracticeAim).toBeNull();
+    advance(sim,8);
+    expect(dummy.hp).toBeLessThan(hp);
+  });
+  it('invalida el plan al cambiar el viento o arma y nunca aparece en duelo', () => {
+    const sim = training();
+    sim.setPracticeWind(0,0);
+    expect(sim.aimAtPracticeTarget()).toBeTruthy();
+    sim.setPracticeWind(4,180);
+    expect(sim.assistedPracticeAim).toBeNull();
+    expect(sim.aimAtPracticeTarget()).toBeTruthy();
+    sim.setPreviewShot('ss');
+    expect(sim.assistedPracticeAim).toBeNull();
+    expect(sim.aimAtPracticeTarget()).toBeNull();
+    expect(makeSim().aimAtPracticeTarget()).toBeNull();
+  });
+});

@@ -132,7 +132,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.lastLandingG = this.add.graphics().setDepth(13);
     this.comparisonG = this.add.graphics().setDepth(14);
-    const occupied = sim.mobiles.filter(m => m.alive && !m.isDummy).map(m => m.y);
+    const occupied = sim.mobiles.filter(m => m.alive && (!m.isDummy || sim.mode === 'training')).map(m => m.y);
     if (occupied.length) this.fixedViewY = (Math.min(...occupied) + Math.max(...occupied)) / 2 - 108;
     this.camX = WORLD_W / 2;
     this.camY = this.fixedViewY;
@@ -523,7 +523,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const mobileGuide = bridge.mobileShotGuide;
     const compare = bridge.compareWind && sim.mode === 'training';
-    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled || compare) && active && !active.isBot;
+    const show = sim.phase === 'aim' && (mobileGuide || sim.previewEnabled || compare || sim.assistedPracticeAim) && active && !active.isBot;
     if (!show) {
       this.previewG.clear();
       this.previewKey = '';
@@ -552,6 +552,29 @@ export class BattleScene extends Phaser.Scene {
       g.strokeCircle(x,y,14*u);
       g.fillStyle(0xd3f9ff,0.98);
       g.fillCircle(x,y,5*u);
+    }
+    const assisted = sim.assistedPracticeAim;
+    if (assisted) {
+      const g = this.previewG;
+      g.clear();
+      let last: {x:number;y:number} | undefined;
+      for (const p of assisted.points) {
+        if (last && Math.hypot(last.x-p.x,last.y-p.y)<28) continue;
+        g.fillStyle(0x10251e,0.9);
+        g.fillCircle(p.x,p.y,6);
+        g.fillStyle(0xa3ffd2,1);
+        g.fillCircle(p.x,p.y,4);
+        last = p;
+      }
+      const {x,y} = assisted.point;
+      g.lineStyle(6,0x10251e,0.95);
+      g.strokeCircle(x,y,24);
+      g.lineStyle(3.5,0xa3ffd2,1);
+      g.strokeCircle(x,y,24);
+      g.strokeCircle(x,y,9);
+      g.lineBetween(x-31,y,x-20,y);
+      g.lineBetween(x+20,y,x+31,y);
+      return;
     }
     const noWind = compare || (mobileGuide && !bridge.realPracticeGuide);
     const windKey = noWind && !compare ? 'no-wind' : `${sim.wind.strength}/${sim.wind.dir}/${sim.wind.gust}`;
@@ -835,6 +858,10 @@ export class BattleScene extends Phaser.Scene {
     const z = this.zoomLevel;
     const halfW = Math.min(WORLD_W / 2, this.cameras.main.width / (2 * z));
     const halfH = Math.min(WORLD_H / 2, this.cameras.main.height / (2 * z));
+    if (sim.mode === 'training' && !bridge.followCamera) {
+      const targets = sim.mobiles.filter(m=>m.alive && (m.isDummy || m.id===sim.activeId));
+      for (const m of targets) ty = Math.max(ty,m.y+76-halfH);
+    }
     tx = Phaser.Math.Clamp(tx, halfW, WORLD_W - halfW);
     ty = Phaser.Math.Clamp(ty, halfH, WORLD_H - halfH);
     this.camX += (tx - this.camX) * Math.min(1, dt * 6);

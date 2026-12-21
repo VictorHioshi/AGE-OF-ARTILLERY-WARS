@@ -1293,3 +1293,17 @@ img.mobile-portrait, img.pilot-portrait { object-fit: contain; }
 @media (max-width: 650px), (max-height: 550px) and (max-width: 1050px) {
   .wind-compare-hint { bottom: calc(var(--touch-bottom) + 5px); }
 }
+
+.practice-assist {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: 126px;
+  display: grid; justify-items: center; gap: 3px; width: max-content; max-width: calc(100% - 20px);
+  z-index: 1; pointer-events: none; text-align: center;
+}
+.practice-assist-btn.btn { background: #0e352f; border-color: #77e9ba; color: #d4ffea; font-weight: 750; min-height: 36px; }
+.practice-assist span { padding: 3px 7px; color: #dcffed; background: #111e2aeb; border-radius: 7px; font-size: .71rem; }
+.practice-compare-label { bottom: 168px; }
+@media (max-width: 650px), (max-height: 550px) and (max-width: 1050px) {
+  .practice-assist { bottom: calc(var(--touch-bottom) + 5px); }
+  .practice-assist-btn.btn { min-height: 39px; }
+  .wind-compare-hint.practice-compare-label { bottom: calc(var(--touch-bottom) + 48px); }
+}

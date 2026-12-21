@@ -16,6 +16,7 @@ import { getPilot } from '../data/pilots';
 import { clamp, dist, makeRng, Rng } from '../math';
 import { effectiveProjectile, inTrueAngle, muzzleOf, slowFactor } from './projectile-utils';
 import { runBotTurn } from '../ai/bot';
+import { findPracticePlan, type PracticePlan } from './practice-aim';
 import { shotRank } from './shot-rank';
 
 const CHARGE_SECONDS = 1.4;
@@ -71,6 +72,7 @@ export class BattleSim {
   lastImpact: Vec2 | null = null;
   lastPlayerLanding: Vec2 | null = null;
   private practiceWind: WindState | null = null;
+  private practiceAim: { plan: PracticePlan; key: string } | null = null;
   lastShotAngle: number | null = null;
   lastShotOrigin: Vec2 | null = null;
 
@@ -395,6 +397,7 @@ export class BattleSim {
     m.windShield = false;
     this.pendingShotCost += shot.delayCost;
     this.phase = 'flying';
+    this.clearPracticeAim();
     this.charging = false;
     this.chargeTime = 0;
     this.moveDir = 0;
@@ -1206,6 +1209,44 @@ export class BattleSim {
     this.practiceWind = {strength:clamp(Math.round(strength),0,this.map.windMax),dir:((dir%360)+360)%360,gust:1};
     this.wind = { ...this.practiceWind };
     return true;
+  }
+
+  private practiceAimKey(m: BattleMobile, target: BattleMobile): string {
+    return [this.turnIndex,this.previewShotId,m.id,m.x,m.y,m.angle,m.power,m.facing,m.windShield,
+      target.id,target.x,target.y,this.wind.strength,this.wind.dir,this.wind.gust].join('/');
+  }
+
+  clearPracticeAim(): void { this.practiceAim = null; }
+
+  get assistedPracticeAim(): PracticePlan | null {
+    const m = this.activeMobile();
+    const saved = this.practiceAim;
+    const target = saved && this.mobileById(saved.plan.targetId);
+    if (!saved || !m || !target?.alive || this.mode !== 'training' || this.phase !== 'aim' ||
+        this.charging || this.practiceAimKey(m,target) !== saved.key) return null;
+    return saved.plan;
+  }
+
+  aimAtPracticeTarget(): PracticePlan | null {
+    if (this.mode !== 'training' || this.phase !== 'aim' || this.charging || this.shotsLeft < 1) return null;
+    this.practiceAim = null;
+    const m = this.activeMobile();
+    if (!m || m.isBot || !m.alive) return null;
+    const target = this.mobiles.filter(o=>o.alive && o.team!==m.team)
+      .sort((a,b)=>Number(b.isDummy)-Number(a.isDummy) || dist(m.x,m.y,a.x,a.y)-dist(m.x,m.y,b.x,b.y))[0];
+    const shot = m.config.shots[this.previewShotId];
+    if (!target || (this.previewShotId === 'ss' && m.charge < (shot.ss?.charge ?? 3))) return null;
+    const plan = findPracticePlan(m,target,shot,{
+      wind:this.wind,gravity:this.gravity,field:this.field,
+      solid:(x,y)=>this.terrain.solidAt(x,y),
+      mobileAt:(x,y,extra)=>this.mobileAt(x,y,extra,m.id),
+    });
+    if (!plan) return null;
+    this.setFacing(plan.facing);
+    this.setAngle(plan.angle);
+    this.setPower(plan.power);
+    this.practiceAim = {plan,key:this.practiceAimKey(m,target)};
+    return plan;
   }
 
   get previewShot(): 's1' | 's2' | 'ss' { return this.previewShotId; }

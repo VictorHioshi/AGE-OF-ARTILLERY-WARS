@@ -152,6 +152,7 @@ export default function BattleScreen() {
   const [followCamera, setFollowCamera] = useState(false);
   const [grid, setGrid] = useState(true);
   const [compare, setCompare] = useState(false);
+  const [assistError, setAssistError] = useState(false);
   const [calibration, setCalibration] = useState<{title:string;rows:Array<{strength:number;shift:number|null}>} | null>(null);
   const toggleGrid = () => { bridge.aimGrid = !bridge.aimGrid; setGrid(bridge.aimGrid); };
   const toggleCompare = () => { bridge.compareWind = !bridge.compareWind; setCompare(bridge.compareWind); };
@@ -200,6 +201,7 @@ export default function BattleScreen() {
     bridge.compareWind = false;
     bridge.windShift = null;
     setCompare(false);
+    setAssistError(false);
     setCalibration(null);
     setFollowCamera(false);
     keyboardCharge.current = false;
@@ -362,7 +364,12 @@ export default function BattleScreen() {
         case 'Digit1': setSelectedShot('s1'); sim.setPreviewShot('s1'); break;
         case 'Digit2': setSelectedShot('s2'); sim.setPreviewShot('s2'); break;
         case 'Digit3': setSelectedShot('ss'); sim.setPreviewShot('ss'); break;
-        case 'Space': if (!e.repeat && canAct && firePointer.current === null) keyboardCharge.current = sim.beginCharge(); e.preventDefault(); break;
+        case 'Space':
+          if (!e.repeat && canAct && firePointer.current === null) {
+            if (sim.assistedPracticeAim) sim.fire(selectedShotRef.current);
+            else keyboardCharge.current = sim.beginCharge();
+          }
+          e.preventDefault(); break;
         case 'Enter': if (canAct) sim.manualEndTurn(); e.preventDefault(); break;
         default: break;
       }
@@ -436,6 +443,7 @@ export default function BattleScreen() {
   };
 
   const selectShot = (key: ShotKey) => {
+    setAssistError(false);
     setSelectedShot(key);
     bridge.previewWeapon = key;
     bridge.sim?.setPreviewShot(key);
@@ -458,6 +466,8 @@ export default function BattleScreen() {
         y: delta.y * baseline.worldPerPixel,
       },player.config,player.facing);
       if (next.facing !== player.facing || next.angle !== player.angle || next.power !== player.power) {
+        sim.clearPracticeAim();
+        setAssistError(false);
         sim.setFacing(next.facing);
         sim.setAngle(next.angle);
         sim.setPower(next.power);
@@ -525,7 +535,7 @@ export default function BattleScreen() {
   };
   const fireStart = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || firePointer.current !== null || aimPointer.current !== null || keyboardCharge.current || !sim || !hud?.canAct) return;
-    const instant = bridge.mobileShotGuide;
+    const instant = bridge.mobileShotGuide || !!sim.assistedPracticeAim;
     if (!instant && !sim.beginCharge()) return;
     instantFire.current = instant;
     firePointer.current = e.pointerId;
@@ -591,6 +601,16 @@ export default function BattleScreen() {
     </div>
   );
 
+  const assisted = sim?.assistedPracticeAim;
+  const practiceAssist = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!sim || aimPointer.current !== null || movePointer.current !== null || firePointer.current !== null) return;
+    const plan = sim.aimAtPracticeTarget();
+    setAssistError(!plan);
+    setHud(buildSnapshot(sim));
+    // The same view is keyboard-operable; only drop focus for a pointer click.
+    if (plan && e.detail > 0) e.currentTarget.blur();
+  };
+
   const guideWithWind = matchConfig.mode === 'training' && matchConfig.guideWithWind && !lesson;
 
   return (
@@ -623,7 +643,14 @@ export default function BattleScreen() {
             <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
-          {hud.canAct && <div className={compare ? "wind-compare-hint" : "touch-aim-hint"}>
+          {hud.canAct && hud.mode === 'training' && (
+            <div className="practice-assist">
+              <button type="button" className="btn small practice-assist-btn" onClick={practiceAssist}>Apuntar al objetivo</button>
+              {assisted && <span role="status">Tiro {assisted.kind === 'direct' ? 'directo' : 'de área'} listo · {assisted.angle}° · {assisted.power}% · Pulsa Disparar</span>}
+              {!assisted && assistError && <span role="status">No encontré un tiro con este disparo. Prueba S1 o mueve el Mobile.</span>}
+            </div>
+          )}
+          {hud.canAct && !assisted && !assistError && (hud.mode !== 'training' || compare) && <div className={compare ? "wind-compare-hint practice-compare-label" : "touch-aim-hint"}>
             {compare ? `Oro: sin viento · Azul: con viento · ${formatShift(bridge.windShift)}` : "Arrastra la mira azul · Suelta y dispara"}
           </div>}
           {hud.field && <div className="touch-field" title={hud.field.description}>{hud.field.name}</div>}
@@ -771,7 +798,7 @@ export default function BattleScreen() {
                 aria-label={`Potencia anterior ${Math.round(hud.prevPower)}%`}
                 style={{ left: `${hud.prevPower}%` }} />}
             </div>
-            <span className="touch-guide-label">{compare ? 'Comparando viento' : guideWithWind ? 'Guía con viento' : 'Guía sin viento'}</span>
+            <span className="touch-guide-label">{assisted ? 'Asistencia con viento' : compare ? 'Comparando viento' : guideWithWind ? 'Guía con viento' : 'Guía sin viento'}</span>
             <span className="touch-rank" title="Bonus solo al dañar a un rival">
               {hud.shotBonus ? `${hud.shotBonus.label} +${hud.shotBonus.percent}%` : shotRank(hud.angle).label}
             </span>
