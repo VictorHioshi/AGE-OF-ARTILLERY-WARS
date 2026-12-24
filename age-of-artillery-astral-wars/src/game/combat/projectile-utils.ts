@@ -37,6 +37,14 @@ export function slowFactor(m: BattleMobile): number {
 export const PILOT_HIT = { x: -11, y: -66, r: 25 };
 
 export function touchesMobile(m: BattleMobile, x: number, y: number, extra: number): boolean {
+  if (m.config.hit) return m.config.hit.some((c) => Math.hypot(m.x + c.x * m.facing - x, m.y + c.y - y) <= c.r + extra);
   if (Math.hypot(m.x - x, m.y - y) <= MOBILE_RADIUS + extra) return true;
   return !m.isDummy && Math.hypot(m.x + PILOT_HIT.x * m.facing - x, m.y + PILOT_HIT.y - y) <= PILOT_HIT.r + extra;
+}
+
+/** Distancia de una explosión al mobile, medida como si su silueta fuera el círculo estándar. */
+export function blastDistance(m: BattleMobile, x: number, y: number): number {
+  const center = Math.hypot(m.x - x, m.y - y);
+  if (!m.config.hit) return center;
+  return Math.min(center, ...m.config.hit.map((c) => Math.max(0, Math.hypot(m.x + c.x * m.facing - x, m.y + c.y - y) - c.r + MOBILE_RADIUS)));
 }

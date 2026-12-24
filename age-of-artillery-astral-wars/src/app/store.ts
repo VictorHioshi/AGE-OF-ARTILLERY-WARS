@@ -58,6 +58,8 @@ interface GameStore {
   selectedMobileId: string;
   selectedPilotId: string | null;
   loadout: string[];
+  heroId: string;
+  playerName: string;
   battleConfig: BattleConfig;
   activeLessonId: string | null;
   ownedPilots: OwnedPilot[];
@@ -75,6 +77,8 @@ interface GameStore {
   closeLesson: () => void;
   setSelectedMobile: (id: string) => void;
   setSelectedPilot: (id: string | null) => void;
+  setHero: (id: string) => void;
+  setPlayerName: (name: string) => void;
   setLoadout: (items: string[]) => void;
   addXp: (n: number) => void;
   addCoins: (n: number) => void;
@@ -109,6 +113,8 @@ export const useGame = create<GameStore>()(
       selectedMobileId: 'drakonyx',
       selectedPilotId: 'raven',
       loadout: ['heal', 'windscreen'],
+      heroId: 'tigre',
+      playerName: 'HioshiVAL',
       battleConfig: {...defaultBattle},
       activeLessonId: null,
       ownedPilots: defaultOwned.map((p) => ({ ...p })),
@@ -144,6 +150,8 @@ export const useGame = create<GameStore>()(
         if (id !== null && !get().ownedPilots.some((p) => p.id === id)) return;
         set({ selectedPilotId: id });
       },
+      setHero: (id) => set({ heroId: id }),
+      setPlayerName: (name) => set({ playerName: name.slice(0, 12) }),
       setLoadout: (items) => {
         const valid = items.filter((id) => ITEMS.some((i) => i.id === id)).slice(0, 2);
         set({ loadout: valid });
@@ -290,6 +298,8 @@ export const useGame = create<GameStore>()(
         selectedMobileId: state.selectedMobileId,
         selectedPilotId: state.selectedPilotId,
         loadout: state.loadout,
+        heroId: state.heroId,
+        playerName: state.playerName,
         battleConfig: state.battleConfig,
         ownedPilots: state.ownedPilots,
         lessonProgress: state.lessonProgress,

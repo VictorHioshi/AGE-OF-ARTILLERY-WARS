@@ -1,4 +1,5 @@
 import type { MapConfig } from '../types';
+import { CIELO } from './heroes';
 
 // Mapas generados proceduralmente a partir de esta configuración. El arte visual
 // es provisional (formas y paletas) hasta incorporar los assets finales.
@@ -132,7 +133,7 @@ const EXTRA_MAPS = FIELD_ARENAS.map((m,i): MapConfig => {
 
 export const MAPS: MapConfig[] = [...BASE_MAPS,...EXTRA_MAPS];
 
-export const MAP_MAP: Record<string, MapConfig> = Object.fromEntries(MAPS.map((m) => [m.id, m]));
+export const MAP_MAP: Record<string, MapConfig> = Object.fromEntries([...MAPS, CIELO].map((m) => [m.id, m]));
 
 export function getMap(id: string): MapConfig {
   const m = MAP_MAP[id];

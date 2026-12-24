@@ -14,7 +14,7 @@ import { getProjectile } from '../data/projectiles';
 import { getItem } from '../data/items';
 import { getPilot } from '../data/pilots';
 import { clamp, dist, makeRng, Rng } from '../math';
-import { effectiveProjectile, inTrueAngle, muzzleOf, slowFactor, touchesMobile } from './projectile-utils';
+import { blastDistance, effectiveProjectile, inTrueAngle, muzzleOf, slowFactor, touchesMobile } from './projectile-utils';
 import { runBotTurn } from '../ai/bot';
 import { shotRank } from './shot-rank';
 
@@ -872,7 +872,7 @@ export class BattleSim {
 
     for (const m of this.mobiles) {
       if (!m.alive) continue;
-      const d = dist(m.x, m.y, x, y);
+      const d = blastDistance(m, x, y);
       if (d > config.explosionRadius + MOBILE_RADIUS) continue;
       const factor = clamp(1 - (0.6 * Math.max(0, d - MOBILE_RADIUS)) / config.explosionRadius, 0.35, 1);
       if (config.damage > 0) {

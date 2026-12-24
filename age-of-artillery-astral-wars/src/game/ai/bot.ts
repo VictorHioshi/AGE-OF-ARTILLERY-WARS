@@ -2,7 +2,7 @@ import type { BattleMobile, BotDifficulty, ShotConfig } from '../types';
 import type { BattleSim } from '../combat/battle';
 import { simulateShot, MOBILE_RADIUS, MIN_POWER, MAX_POWER } from '../ballistics/engine';
 import { clamp, dist, gaussian } from '../math';
-import { effectiveProjectile, muzzleOf, touchesMobile } from '../combat/projectile-utils';
+import { blastDistance, effectiveProjectile, muzzleOf, touchesMobile } from '../combat/projectile-utils';
 
 // Perfiles de dificultad: el error de puntería y la evalución estratégica cambian,
 // pero la física que usan los bots es exactamente la misma del motor.
@@ -52,7 +52,7 @@ function solveShot(
       if (!res.impact) continue;
       let score = Infinity;
       for (const enemy of enemies) {
-        const d = dist(res.impact.x, res.impact.y, enemy.x, enemy.y);
+        const d = blastDistance(enemy, res.impact.x, res.impact.y);
         const s = d - (d < MOBILE_RADIUS + 12 ? 160 : 0);
         score = Math.min(score, s);
       }

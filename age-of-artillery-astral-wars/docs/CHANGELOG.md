@@ -1,5 +1,14 @@
 # Changelog
 
+
+## Diseño HD (rama diseno-hd)
+
+- Inicio y combate rehechos con el diseño aprobado: arte pintado en `src/assets/hd`, separado en fondo, suelo, Mobiles, cañones e interfaz.
+- Mapa nuevo `cielo` (Ruinas del Cielo): la colisión sale del propio dibujo (`cielo-mask.ts`) y cada explosión recorta el suelo pintado.
+- Mobiles `tigre` y `dragon` (`heroes.ts`), con silueta de impacto propia (`hit`) para que cuenten los golpes a la cabeza.
+- Controles del diseño: mover, ítems 1-5, barra de fuerza, ángulo y FIRE. En vertical la pantalla se dibuja girada.
+- Las pantallas en píxel (hangar, tienda, academia, etc.) siguen en `src/app/screens`, pero no están enlazadas.
+
 ## Estilo: auras, alas, mascotas y acabados
 
 - Pantalla **Estilo** con vista animada para probar y desbloquear cosméticos con monedas del juego. Son solo visuales.

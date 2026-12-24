@@ -159,6 +159,12 @@ export function buildTerrain(map: MapConfig, seed: number): {
   const rng = makeRng(seed);
   const terrain = new Terrain();
   const baseY = map.layout.baseTopY;
+  if (map.mask) {
+    map.mask.forEach((runs, gx) => {
+      for (let i = 0; i < runs.length; i += 2) for (let gy = runs[i]; gy < runs[i + 1]; gy++) terrain.setCell(gx, gy, 1);
+    });
+    return { terrain, spawnPoints: map.spawns.map(({ x, y }) => ({ x, y: (terrain.topYAt(x) ?? y) - 22 })) };
+  }
   if (map.compact) {
     const {left,right} = map.compact;
     const center = (left+right)/2;

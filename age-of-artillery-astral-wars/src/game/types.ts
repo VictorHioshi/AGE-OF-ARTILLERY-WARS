@@ -87,6 +87,8 @@ export interface MobileConfig {
   moveSpeed: number;
   moveRange: number;
   weaponMount?: { x: number; y: number; length: number };
+  /** Círculos de impacto propios, relativos al centro y mirando a la derecha. */
+  hit?: Array<{ x: number; y: number; r: number }>;
   angleMin: number;
   angleMax: number;
   trueAngle: [number, number];
@@ -144,6 +146,8 @@ export interface MapConfig {
   phenomenaNote: string;
   zone?: FieldZone;
   compact?: { left: number; right: number; trainingX: number };
+  /** Suelo dibujado a mano: pares [inicio, fin) por columna. */
+  mask?: number[][];
 }
 
 export interface ItemConfig {

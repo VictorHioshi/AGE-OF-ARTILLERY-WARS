@@ -9,6 +9,8 @@ export const bridge = {
   looks: {} as Record<string, Equip>,
   sim: null as BattleSim | null,
   scene: null as { setZoom: (z: number) => void; aimWorldAt: (x: number, y: number) => { x: number; y: number } } | null,
+  paused: false,
+  names: {} as Record<string, string>,
   followCamera: false,
   touchAim: false,
   aimGrid: false,
