@@ -49,6 +49,8 @@ export function cel(ctx: Ctx, path: Path2D, color: number, o: CelOptions = {}): 
   ctx.fillStyle = css(color);
   ctx.fill(inner);
   cut(dx, dy, shade);
+  // Luz de rebote fría en el borde en sombra, típica del sombreado anime.
+  if (lw > 2.5) cut(dx * 0.3, dy * 0.28, mix(shade, 0xa9b8ff, 0.42));
   ctx.restore();
   if (lw > 0) {
     ctx.lineWidth = lw;

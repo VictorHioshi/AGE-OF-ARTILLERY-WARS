@@ -1,9 +1,12 @@
+import type { Equip } from './data/cosmetics';
 import type { BattleSim } from './combat/battle';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
 // Punto de encuentro entre la simulación, la escena de Phaser y la interfaz.
 export const bridge = {
+  /** Cosméticos por id de mobile en la partida actual. */
+  looks: {} as Record<string, Equip>,
   sim: null as BattleSim | null,
   scene: null as { setZoom: (z: number) => void; aimWorldAt: (x: number, y: number) => { x: number; y: number } } | null,
   followCamera: false,

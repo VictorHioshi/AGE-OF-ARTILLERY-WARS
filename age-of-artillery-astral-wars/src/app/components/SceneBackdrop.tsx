@@ -10,9 +10,9 @@ export default function SceneBackdrop({ mapId, className = 'scene-backdrop' }: {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    canvas.width = 640;
-    canvas.height = 360;
-    ctx.drawImage(pixelScene(640, 360, (c) => paintBackdrop(c, sceneOf(getMap(mapId))), 1 / 3), 0, 0);
+    canvas.width = 800;
+    canvas.height = 450;
+    ctx.drawImage(pixelScene(800, 450, (c) => paintBackdrop(c, sceneOf(getMap(mapId))), 800 / 1920), 0, 0);
   }, [mapId]);
   return <canvas ref={ref} className={className} style={{ imageRendering: 'pixelated' }} aria-hidden="true" />;
 }

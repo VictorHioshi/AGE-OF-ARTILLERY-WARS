@@ -1,6 +1,6 @@
 import { useGame, levelForXp, type Screen } from '../store';
 
-const TEAM: [Screen, string][] = [['hangar', 'Equipo'], ['mobiles', 'Mobiles'], ['pilots', 'Pilotos']];
+const TEAM: [Screen, string][] = [['hangar', 'Equipo'], ['style', 'Estilo'], ['mobiles', 'Mobiles'], ['pilots', 'Pilotos']];
 const LEARN: [Screen, string][] = [['academy', 'Lecciones'], ['lab', 'Laboratorio']];
 
 export default function Header() {

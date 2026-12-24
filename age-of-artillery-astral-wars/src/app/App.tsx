@@ -7,6 +7,7 @@ import Header from './components/Header';
 import SceneBackdrop from './components/SceneBackdrop';
 import Home from './screens/Home';
 import BattleScreen from './screens/BattleScreen';
+import Style from './screens/Style';
 import Hangar from './screens/Hangar';
 import Pilots from './screens/Pilots';
 import MobilesScreen from './screens/Mobiles';
@@ -38,6 +39,7 @@ export default function App() {
   switch (screen) {
     case 'prepare': content = <MatchSetup />; break;
     case 'loadout': content = <MatchLoadout />; break;
+    case 'style': content = <Style />; break;
     case 'hangar': content = <Hangar />; break;
     case 'pilots': content = <Pilots />; break;
     case 'mobiles': content = <MobilesScreen />; break;

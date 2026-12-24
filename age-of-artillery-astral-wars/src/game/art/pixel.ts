@@ -1,7 +1,7 @@
 import type { Ctx } from './ink';
 
-/** Un píxel de arte equivale a 2 px de mundo en toda la escena: sprites, suelo, fondo y efectos. */
-export const PX = 2;
+/** Px de mundo por píxel de arte, igual en sprites, suelo, fondo y efectos. */
+export const PX = 1.5;
 
 function board(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const c = document.createElement('canvas');
@@ -15,7 +15,7 @@ function board(w: number, h: number): [HTMLCanvasElement, Ctx] {
  * (no la media), así no hay bordes borrosos; la tinta pesa más para que el contorno no se corte.
  */
 export function pixelate(w: number, h: number, draw: (ctx: Ctx) => void, unit: number): HTMLCanvasElement {
-  const S = 5;
+  const S = 4;
   const [, big] = board(w * S, h * S);
   big.scale(unit * S, unit * S);
   draw(big);
@@ -36,7 +36,7 @@ export function pixelate(w: number, h: number, draw: (ctx: Ctx) => void, unit: n
       const key = (src[k] << 16) | (src[k + 1] << 8) | src[k + 2];
       votes.set(key, (votes.get(key) ?? 0) + (dark ? 1.45 : 1));
     }
-    if (solid < 11) continue;
+    if (solid < 7) continue;
     let best = 0;
     let score = -1;
     for (const [key, n] of votes) if (n > score) { best = key; score = n; }
@@ -44,6 +44,39 @@ export function pixelate(w: number, h: number, draw: (ctx: Ctx) => void, unit: n
     img.data[o] = best >> 16; img.data[o + 1] = (best >> 8) & 255; img.data[o + 2] = best & 255; img.data[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+/** Tira de cuadros para efectos: los bordes suaves se vuelven tramado, no transparencia borrosa. */
+export function pixelSheet(w: number, h: number, frames: number, unit: number, draw: (ctx: Ctx, frame: number) => void): { canvas: HTMLCanvasElement; w: number; h: number; frames: number } {
+  const fw = Math.round(w * unit);
+  const fh = Math.round(h * unit);
+  const [canvas, ctx] = board(fw * frames, fh);
+  for (let f = 0; f < frames; f++) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(f * fw, 0, fw, fh); ctx.clip();
+    ctx.translate(f * fw, 0); ctx.scale(unit, unit);
+    draw(ctx, f);
+    ctx.restore();
+  }
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = img.data;
+  for (let y = 0, o = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++, o += 4) {
+    if (!d[o + 3]) continue;
+    const a = d[o + 3] / 255;
+    d[o + 3] = a > 0.72 || a > 0.1 + ((BAYER[(y & 3) * 4 + (x % fw & 3)] + 0.5) / 16) * 0.8 ? 255 : 0;
+  }
+  ctx.putImageData(img, 0, 0);
+  return { canvas, w: fw, h: fh, frames };
+}
+
+/** Silueta blanca un píxel más ancha que el sprite, para tintarla como contorno luminoso. */
+export function outline(src: HTMLCanvasElement): HTMLCanvasElement {
+  const [out, ctx] = board(src.width, src.height);
+  for (const [x, y] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.drawImage(src, x, y);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, out.width, out.height);
   return out;
 }
 

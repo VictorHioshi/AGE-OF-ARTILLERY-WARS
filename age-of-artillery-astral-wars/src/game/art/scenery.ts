@@ -49,7 +49,9 @@ export function cumulus(ctx: Ctx, x: number, y: number, w: number, h: number, li
   ctx.beginPath(); ctx.rect(x - w, y - h * 2, w * 2, h * 2); ctx.clip();
   fill(ctx, body, shade);
   ctx.clip(body);
-  for (const [px, py, r] of puffs) fill(ctx, E(px - r * 0.16, py - r * 0.24, r * 0.92), light);
+  for (const [px, py, r] of puffs) fill(ctx, E(px - r * 0.06, py - r * 0.1, r * 0.95), mix(light, shade, 0.5));
+  for (const [px, py, r] of puffs) fill(ctx, E(px - r * 0.18, py - r * 0.28, r * 0.86), light);
+  for (const [px, py, r] of puffs) fill(ctx, E(px + r * 0.34, py + r * 0.34, r * 0.3, r * 0.2), mix(light, shade, 0.28), 0.5);
   const g = ctx.createLinearGradient(0, y - h * 0.34, 0, y);
   g.addColorStop(0, css(shade) + '00'); g.addColorStop(1, css(shade));
   ctx.fillStyle = g; ctx.fillRect(x - w, y - h * 0.34, w * 2, h * 0.34);
@@ -192,7 +194,17 @@ function paintFar(ctx: Ctx, s: SceneArt): void {
 
 function paintNear(ctx: Ctx, s: SceneArt): void {
   const [cl, cs] = s.cloud;
-  hills(ctx, 868, 24, s.mid, 8);
+  // Bosque de copas redondas que separa el plano medio del cercano.
+  const leaf = mix(s.grass[1], s.mid, 0.45);
+  const rng = seeded(61);
+  for (let row = 0; row < 2; row++) {
+    const tone = row ? leaf : mix(leaf, s.far, 0.45);
+    const crowns: [number, number, number][] = [];
+    for (let x = -20; x < W + 40; x += 30 + rng() * 34) crowns.push([x, 838 + row * 34 - rng() * 26, 25 + rng() * 23]);
+    for (const [x, y, r] of crowns) { fill(ctx, E(x, y, r), dark(tone, 0.34)); fill(ctx, P(`M${x - r} ${y} h${r * 2} v90 h${-r * 2} z`), dark(tone, 0.34)); }
+    for (const [x, y, r] of crowns) { fill(ctx, E(x - r * 0.14, y - r * 0.18, r * 0.8), tone); fill(ctx, E(x - r * 0.34, y - r * 0.42, r * 0.36, r * 0.26), lite(tone, 0.4)); }
+  }
+  hills(ctx, 890, 20, s.mid, 8);
   // Mar de nubes bajo la arena
   for (let i = 0; i < 8; i++) cumulus(ctx, i * 280 + 20, 1090, 520, 250 + (i % 3) * 34, cl, mix(cs, s.mid, 0.2), 200 + i);
 }

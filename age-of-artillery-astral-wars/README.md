@@ -15,7 +15,7 @@ Prototipo jugable de artillería estratégica por turnos con balística real, vi
 - Academia con 22 lecciones evaluadas por el motor.
 - Laboratorio balístico con trayectoria, impacto, ápice, tiempo y tablas generadas por simulación.
 - Hangar, colección de 8 pilotos, gacha local con pity visible, misiones diarias y persistencia en IndexedDB.
-- 73 pruebas automatizadas del motor, el terreno, el viento, los turnos, los bots y el gacha.
+- 78 pruebas automatizadas del motor, el terreno, el viento, los turnos, los bots y el gacha.
 
 ## Requisitos
 
@@ -27,7 +27,7 @@ Prototipo jugable de artillería estratégica por turnos con balística real, vi
 ```bash
 npm install
 npm run dev        # desarrollo en http://localhost:5173
-npm test          # 73 pruebas automatizadas (vitest)
+npm test          # 78 pruebas automatizadas (vitest)
 npm run calibrate # regenera docs/CALIBRATION_TABLES.md con el motor
 npm run build     # comprobación de tipos + build de producción en dist/
 npm run preview   # sirve el build de producción

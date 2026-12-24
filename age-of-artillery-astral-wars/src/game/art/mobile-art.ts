@@ -7,8 +7,8 @@ export const ART_W = 220;
 export const ART_H = 200;
 export const ART_CX = 110;
 export const ART_CY = 146;
-export const ART_UNIT = 0.68; // px de mundo por unidad de diseño
-export const ART_LIFT = -8; // baja los pies del dibujo hasta el apoyo físico (y+22)
+export const ART_UNIT = 0.8; // px de mundo por unidad de diseño
+export const ART_LIFT = -13; // baja los pies del dibujo hasta el apoyo físico (y+22)
 
 interface Tones { p: number; s: number; g: number; a: number }
 interface Design {
@@ -253,17 +253,22 @@ const DESIGNS: Record<MobileConfig['silhouette'], Design> = {
 
 export const designOf = (m: MobileConfig): Design => DESIGNS[m.silhouette];
 export const hovers = (m: MobileConfig): boolean => !!designOf(m).hover;
-function tonesOf(m: MobileConfig): Tones {
+const SKINS: Record<string, Tones> = {
+  gold: { p: 0xffcb3a, s: 0xb56a22, g: 0xfff3a0, a: 0xfff8e0 }, sakura: { p: 0xff9cc4, s: 0xb8477f, g: 0xfff0f6, a: 0xffe9a8 },
+  neon: { p: 0x3a3f8c, s: 0x20245c, g: 0x3df2e2, a: 0xff4fa8 }, magma: { p: 0x5a3040, s: 0x35192a, g: 0xff7a2e, a: 0xffd45e }, spectre: { p: 0x4fd9c0, s: 0x1f6f80, g: 0xd8fff4, a: 0xb79bff },
+};
+function tonesOf(m: MobileConfig, skin = 'none'): Tones {
+  if (SKINS[skin]) return SKINS[skin];
   const c = m.colors;
   return { p: vivid(c.primary, 170), s: vivid(c.secondary, 90), g: c.glow, a: c.accent, ...designOf(m).tones };
 }
 
 export type Layer = 'back' | 'body' | 'pilot';
-export function drawMobileLayer(ctx: Ctx, m: MobileConfig, layer: Layer, pilot: PilotConfig | null = null, mood: Mood = 'idle'): void {
+export function drawMobileLayer(ctx: Ctx, m: MobileConfig, layer: Layer, pilot: PilotConfig | null = null, mood: Mood = 'idle', skin = 'none'): void {
   const d = designOf(m);
   ctx.save();
-  if (layer === 'back') d.back(ctx, tonesOf(m));
-  else if (layer === 'body') d.body(ctx, tonesOf(m));
+  if (layer === 'back') d.back(ctx, tonesOf(m, skin));
+  else if (layer === 'body') d.body(ctx, tonesOf(m, skin));
   else { ctx.translate(d.seat[0], d.seat[1]); drawChibi(ctx, pilot, mood); }
   ctx.restore();
 }
@@ -275,8 +280,8 @@ export function drawTarget(ctx: Ctx): void {
 }
 
 /** Cañón apuntando a la derecha. Origen: el eje de giro; `len` en unidades de diseño. */
-export function drawGun(ctx: Ctx, m: MobileConfig, len: number): void {
-  const t = tonesOf(m);
+export function drawGun(ctx: Ctx, m: MobileConfig, len: number, skin = 'none'): void {
+  const t = tonesOf(m, skin);
   const metal = 0xe9edf8;
   switch (designOf(m).gun) {
     case 'crystal':

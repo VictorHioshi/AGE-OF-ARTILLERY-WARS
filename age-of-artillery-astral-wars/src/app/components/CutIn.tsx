@@ -31,7 +31,7 @@ export default function CutIn() {
       <div className="cutin-band">
         <div className="cutin-lines" />
         <div className="cutin-face">
-          <ArtCanvas w={216} h={260} size={size} px={150} art={`${cut.pilotId}-cut`} draw={(ctx) => { ctx.translate(8, 0); drawBust(ctx, pilot, 'fierce'); }} />
+          <ArtCanvas w={216} h={260} size={size} px={200} art={`${cut.pilotId}-cut`} draw={(ctx) => { ctx.translate(8, 0); drawBust(ctx, pilot, 'fierce'); }} />
         </div>
         {mobile && <div className="cutin-mobile"><MobilePortrait mobile={mobile} size={size * 0.42} /></div>}
       </div>

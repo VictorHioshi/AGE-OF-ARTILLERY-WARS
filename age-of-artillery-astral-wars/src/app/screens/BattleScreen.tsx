@@ -11,6 +11,7 @@ import { getLesson } from '../../game/data/lessons';
 import { MOBILES } from '../../game/data/mobiles';
 import { getPilot, PILOTS } from '../../game/data/pilots';
 import { getItem } from '../../game/data/items';
+import { randomEquip, sanitizeEquip } from '../../game/data/cosmetics';
 import { FIELD_INFO } from '../../game/weather/field';
 import { formatShift, landingShift, PRACTICE_WIND_LEVELS } from '../../game/combat/aim-grid';
 import { shotRank } from '../../game/combat/shot-rank';
@@ -281,16 +282,17 @@ export default function BattleScreen() {
       }
     }
     sim.previewEnabled = st.settings.trajectoryHelp;
+    bridge.looks = Object.fromEntries(sim.mobiles.filter((m) => !m.isDummy).map((m) => [m.id, m.isBot ? randomEquip(Math.random) : sanitizeEquip(st.equip, st.ownedCosmetics)]));
     bridge.sim = sim;
     const phoneLayout = window.matchMedia(TOUCH_LAYOUT);
     const viewSize = () => {
       const rect = container.getBoundingClientRect();
       const ratio = rect.width / Math.max(1, rect.height);
       // El lienzo se mide en píxeles de arte (2 px de mundo cada uno).
-      const full = (sim.map.compact ? 1560 : 1920) / PX;
+      const full = (sim.map.compact ? 1416 : 1920) / PX;
       if (ratio >= 16/9) return { width: full, height: Math.round(full / Math.min(ratio, 3)) };
       if (!phoneLayout.matches) return { width: full, height: Math.round(full * 9 / 16) };
-      return { width: Math.min(full, Math.max(480, Math.round(540 * ratio))), height: 540 };
+      return { width: Math.min(full, Math.max(960 / PX, Math.round((1080 / PX) * ratio))), height: 1080 / PX };
     };
     const initialZoom = 1;
     bridge.zoom = initialZoom;

@@ -21,7 +21,7 @@ const cache = new Map<string, HTMLCanvasElement>();
 
 export default function ArtCanvas({ w, h, size, px, label, className, style, art, draw }: Props) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const cols = Math.round(px ?? Math.max(40, size / 2.6));
+  const cols = Math.round(px ?? Math.max(48, size / 2));
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;

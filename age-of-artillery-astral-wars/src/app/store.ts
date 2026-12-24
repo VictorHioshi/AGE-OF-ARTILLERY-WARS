@@ -6,11 +6,12 @@ import { PILOT_MAP, STARTER_PILOT_IDS } from '../game/data/pilots';
 import { MOBILES } from '../game/data/mobiles';
 import { CLASSIC_MAP_ID } from '../game/data/maps';
 import { ITEMS } from '../game/data/items';
+import { COSMETICS, cosmeticKey, DEFAULT_EQUIP, FREE_COSMETICS, type Equip, type Slot } from '../game/data/cosmetics';
 import { MISSION_DEFS, emptyMissionProgress, todayKey } from '../game/data/missions';
 import { MULTI_COST, SINGLE_COST, summon, type PullResult } from '../services/gacha';
 
 export type Screen =
-  | 'home' | 'prepare' | 'loadout' | 'battle' | 'hangar' | 'pilots' | 'mobiles'
+  | 'home' | 'style' | 'prepare' | 'loadout' | 'battle' | 'hangar' | 'pilots' | 'mobiles'
   | 'academy' | 'lab' | 'gacha' | 'missions' | 'settings';
 
 export type BattleMode = 'training' | '1v1' | '2v2';
@@ -64,6 +65,8 @@ interface GameStore {
   gacha: GachaState;
   missions: { date: string; progress: Record<string, number>; claimed: string[] };
   mastery: Record<string, number>;
+  equip: Equip;
+  ownedCosmetics: string[];
 
   navigate: (screen: Screen) => void;
   startBattle: () => void;
@@ -78,6 +81,8 @@ interface GameStore {
   addGems: (n: number) => void;
   grantBattle: (win: boolean, shots: number) => void;
   completeLesson: (id: string, success: boolean) => void;
+  setCosmetic: (slot: Slot, id: string) => void;
+  buyCosmetic: (slot: Slot, id: string) => boolean;
   performSummon: (times: number) => PullResult[] | null;
   claimMission: (id: string) => void;
   updateSettings: (patch: Partial<SettingsState>) => void;
@@ -111,6 +116,8 @@ export const useGame = create<GameStore>()(
       gacha: { pityUR: 0, pitySR: 0, pulls: 0, history: [] },
       missions: { date: todayKey(), progress: emptyMissionProgress(), claimed: [] },
       mastery: {},
+      equip: { ...DEFAULT_EQUIP },
+      ownedCosmetics: [...FREE_COSMETICS],
 
       navigate: (screen) => set((s) => ({
         screen,
@@ -182,6 +189,18 @@ export const useGame = create<GameStore>()(
           };
         });
       },
+      setCosmetic: (slot, id) => {
+        if (!get().ownedCosmetics.includes(cosmeticKey({ slot, id }))) return;
+        set((s) => ({ equip: { ...s.equip, [slot]: id } }));
+      },
+      buyCosmetic: (slot, id) => {
+        const s = get();
+        const item = COSMETICS.find((x) => x.slot === slot && x.id === id);
+        const key = cosmeticKey({ slot, id });
+        if (!item || s.ownedCosmetics.includes(key) || s.profile.coins < item.price) return false;
+        set({ profile: { ...s.profile, coins: s.profile.coins - item.price }, ownedCosmetics: [...s.ownedCosmetics, key], equip: { ...s.equip, [slot]: id } });
+        return true;
+      },
       performSummon: (times) => {
         const cost = times === 10 ? MULTI_COST : SINGLE_COST * times;
         const s = get();
@@ -246,6 +265,8 @@ export const useGame = create<GameStore>()(
         gacha: { pityUR: 0, pitySR: 0, pulls: 0, history: [] },
         missions: { date: todayKey(), progress: emptyMissionProgress(), claimed: [] },
         mastery: {},
+        equip: { ...DEFAULT_EQUIP },
+        ownedCosmetics: [...FREE_COSMETICS],
       }),
     }),
     {
@@ -259,6 +280,8 @@ export const useGame = create<GameStore>()(
         return {...current,...previous,
           battleConfig:{...defaultBattle,...previous.battleConfig},
           ownedPilots:[...owned,...added],
+          equip: {...DEFAULT_EQUIP,...previous.equip},
+          ownedCosmetics: [...new Set([...FREE_COSMETICS,...(previous.ownedCosmetics ?? [])])],
         };
       },
       partialize: (state) => ({
@@ -273,6 +296,8 @@ export const useGame = create<GameStore>()(
         gacha: state.gacha,
         missions: state.missions,
         mastery: state.mastery,
+        equip: state.equip,
+        ownedCosmetics: state.ownedCosmetics,
       }) as unknown as GameStore,
     },
   ),

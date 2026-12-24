@@ -148,6 +148,10 @@ export function drawHead(ctx: Ctx, pilot: PilotConfig | null, mood: Mood, turn =
   cel(ctx, front, c.hair, { lw, dx: -3, dy: -8, shade: dark(c.hair, 0.3) });
   ctx.save();
   ctx.clip(front);
+  const tips = ctx.createLinearGradient(0, -40, 0, 38);
+  tips.addColorStop(0.45, css(mix(c.hair, c.accent, 0.5)) + '00'); tips.addColorStop(1, css(mix(c.hair, c.accent, 0.5)) + 'c0');
+  ctx.fillStyle = tips; ctx.fillRect(-70, -90, 140, 140);
+  line(ctx, 'M-34 -46 Q-44 -24 -41 4 M-6 -62 Q-14 -34 -10 -12 M16 -62 Q24 -34 20 -8 M36 -46 Q46 -22 43 6', css(dark(c.hair, 0.34)), big ? 3 : 4);
   ctx.strokeStyle = css(lite(c.hair, 0.62));
   ctx.lineWidth = big ? 6 : 8;
   ctx.setLineDash([30, 6, 12, 14, 22, 200]);

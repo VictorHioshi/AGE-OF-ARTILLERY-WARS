@@ -1,5 +1,15 @@
 # Changelog
 
+## Estilo: auras, alas, mascotas y acabados
+
+- Pantalla **Estilo** con vista animada para probar y desbloquear cosméticos con monedas del juego. Son solo visuales.
+- 7 auras, 4 alas, 6 mascotas, 5 acabados de mobile y 4 estelas de disparo (`src/game/data/cosmetics.ts`, dibujos en `src/game/art/fx.ts`).
+- Cada mobile tiene además su propio efecto permanente: fuego, rayos, burbujas, pétalos, engranajes…
+- La mascota sigue a su dueño, celebra los aciertos y se asusta con los golpes. El contorno late cuando el especial está listo.
+- Los rivales aparecen con conjuntos al azar.
+- Más detalle: 1,5 px de mundo por píxel de arte (antes 2), luz de rebote, mechas del cabello, luces aditivas y bosques en los fondos.
+- Los mobiles se ven un 18% más grandes; el cañón y la zona de impacto del piloto suben con ellos.
+
 ## Rediseño en píxel 2.5D
 
 ### Visual

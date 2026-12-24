@@ -314,3 +314,41 @@ canvas { image-rendering: pixelated; }
   .duel-bar { right: max(8px, env(safe-area-inset-right)); }
   .hud-bottom-center { left: 158px; right: 13px; bottom: 92px; }
 }
+
+/* ---------- Vestidor ---------- */
+.style-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: stretch; }
+.style-stage { position: relative; isolation: isolate; display: grid; place-items: center; min-height: 420px; overflow: hidden; box-shadow: var(--frame); background: #6fb7f5; }
+.style-stage .map-art { z-index: -1; filter: none !important; }
+.style-stage .avatar-stage { max-width: 100%; height: auto; margin-bottom: 40px; }
+.style-caption { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 16px; background: var(--ink); }
+.style-caption strong { display: block; font-size: 1.2rem; color: var(--sun); line-height: 1.1; }
+.style-caption small { font-size: .9rem; }
+.style-caption .btn { white-space: nowrap; }
+.style-picker { padding: 14px; }
+.style-picker { padding-top: 0; }
+.style-picker .picker-switch { flex-wrap: wrap; position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 14px 0 9px; }
+.style-picker .btn.small { min-height: 44px; font-size: .95rem; }
+.cosmetic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; margin-top: 16px; padding: 3px; }
+.cosmetic { display: grid; justify-items: center; gap: 1px; padding: 8px 4px; border: 0; cursor: pointer; color: var(--text); background: var(--panel-2); box-shadow: var(--frame), inset 0 3px #5a50b0; }
+.cosmetic strong { font-size: .92rem; line-height: 1.05; text-align: center; }
+.cosmetic small { color: var(--sun); font-size: .84rem; }
+.cosmetic.selected { background: #5546b8; box-shadow: 0 -3px var(--sun), 0 3px var(--sun), -3px 0 var(--sun), 3px 0 var(--sun); }
+.astral-destinations { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.hangar-machine { display: grid; justify-items: center; gap: 8px; }
+.hangar-machine canvas { max-width: 100%; height: auto; }
+.home .hero-art .hero-mobile { width: 78%; left: -7%; bottom: -5%; animation: none; }
+@media (max-height: 550px) and (max-width: 1050px) {
+  .style-page { height: calc(100dvh - 92px); }
+  .style-stage { min-height: 0; }
+  .style-stage .avatar-stage { width: min(100%, 340px) !important; }
+  .style-picker { overflow: auto; }
+  .style-picker .picker-switch { flex-wrap: nowrap; gap: 7px; }
+  .style-picker .btn.small { padding: 4px 7px; flex: 1; }
+  .home .hero-art .hero-mobile { width: 76%; left: -8%; bottom: -9%; }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .style-page { grid-template-columns: 1fr; }
+  .style-stage { min-height: 330px; }
+  .astral-destinations { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .astral-destination:first-child { grid-column: 1 / -1; }
+}

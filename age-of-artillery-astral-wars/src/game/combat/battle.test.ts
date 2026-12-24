@@ -4,7 +4,7 @@ import { dragShotAim, shotHandle, touchAimAt } from './aim-input';
 import { AIM_CELL, formatShift, landingShift } from './aim-grid';
 import { MOBILE_RADIUS, simulateShot } from '../ballistics/engine';
 import { getLesson } from '../data/lessons';
-import { effectiveProjectile, muzzleOf, PILOT_HIT, touchesMobile } from './projectile-utils';
+import { effectiveProjectile, muzzleOf, PILOT_HIT, touchesMobile, weaponMount } from './projectile-utils';
 
 function makeSim(overrides: Partial<{
   seed: number;
@@ -245,7 +245,7 @@ describe('apuntar sobre el campo', () => {
     expect(right.angle).toBe(left.angle);
     expect(touchAimAt(mobile,{ x:mobile.x-100,y:mobile.y+60 })?.angle).toBe(mobile.config.angleMin);
     expect(touchAimAt(mobile,{ x:mobile.x,y:mobile.y-300 })?.angle).toBe(mobile.config.angleMax);
-    expect(touchAimAt(mobile,{ x:mobile.x,y:mobile.y-10 })).toBeNull();
+    expect(touchAimAt(mobile,{ x:mobile.x,y:mobile.y+weaponMount(mobile).y })).toBeNull();
     sim.setFacing(left.facing);
     sim.setAngle(left.angle);
     expect(mobile.shotsFired).toBe(0);

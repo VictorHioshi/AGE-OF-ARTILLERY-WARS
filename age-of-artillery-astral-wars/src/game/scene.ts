@@ -3,12 +3,15 @@ import type { BattleEvent, BattleMobile, VfxKind } from './types';
 import type { BattleSim } from './combat/battle';
 import { WORLD_H, WORLD_W } from './terrain/terrain';
 import { TerrainPainter } from './terrain/paint';
-import { ART_CX, ART_CY, ART_H, ART_LIFT, ART_UNIT, ART_W, designOf, drawGun, drawMobileLayer, drawTarget, hovers, mountOf } from './art/mobile-art';
-import { drawChibi, type Mood } from './art/pilot-art';
+import { ART_CX, ART_CY, ART_H, ART_LIFT, ART_UNIT, ART_W, designOf, drawTarget, hovers } from './art/mobile-art';
+import type { Mood } from './art/pilot-art';
 import { paintLayer, paintLooseCloud, sceneOf, type SceneArt } from './art/scenery';
 import { pixelate, pixelScene, PX } from './art/pixel';
 import { cel, css, E as oval, P as shape, lite } from './art/ink';
 import { getPilot } from './data/pilots';
+import { NO_EQUIP, type Equip } from './data/cosmetics';
+import { AURA_LIGHT, FX, PET, SKIN_GLOW } from './art/fx';
+import { CHIBI, fxSheets, gunSprite, mobileKey, mobileOutline, mobileSprite, petSheet, pilotKey, pilotSprite, SPRITE, type FxLayer, type Sheet } from './art/avatar';
 import { bridge } from './bridge';
 import { pushBattleMessage, pushCutIn } from '../app/bus';
 import { degToRad } from './math';
@@ -42,6 +45,15 @@ interface MobileView {
   cheer: number;
   walk: number;
   mood: Mood;
+  look: Equip;
+  fx: Array<{ img: Img; frames: number }>;
+  lines: Img[];
+  light: Img | null;
+  pet: Img | null;
+  petX: number;
+  petY: number;
+  petMood: 'idle' | 'happy' | 'sad';
+  ready: boolean;
 }
 
 /** Bola de humo anime: contorno, color plano y luz. */
@@ -65,10 +77,8 @@ const TONES: Record<VfxKind, Tone> = {
   none: [0xffb52e, 0xffe98a, 0xfffdf0, 0xa49cba],
 };
 const DISPLAY = '"Press Start 2P", monospace';
-const SPRITE = ART_UNIT / PX; // píxeles de arte por unidad de diseño
 /** Ajusta a la rejilla de píxeles de arte. */
 const snap = (v: number) => Math.round(v / PX) * PX;
-const CHIBI = { w: 150, h: 160, x: 74, y: 140 };
 const SS_HOLD = 1.45;
 
 export class BattleScene extends Phaser.Scene {
@@ -154,6 +164,11 @@ export class BattleScene extends Phaser.Scene {
       this.plantProps();
     }
 
+    if (bridge.quality !== 'low') {
+      const { x, y, r: sun, color } = this.art.sun;
+      this.lamp(x, y, sun * 3.4, color, 0.2).setDepth(0.8);
+      this.lamp(x, y + 60, 620, this.art.sky[2], 0.1).setDepth(29);
+    }
     this.activeG = this.add.graphics().setDepth(6);
     this.trailG = this.add.graphics().setDepth(15);
     this.projG = this.add.graphics().setDepth(20);
@@ -263,7 +278,7 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
     for (let i = 0; i < 5; i++) {
       const key = `cloud-${i % 3}`;
       const k = 0.8 + (i % 3) * 0.3;
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, pixelate(160 * k, 65 * k, (ctx) => paintLooseCloud(ctx, this.art, 900 + i, 320, 130), k / 2));
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, pixelate((320 * k) / PX, (130 * k) / PX, (ctx) => paintLooseCloud(ctx, this.art, 900 + i, 320, 130), k / PX));
       const img = this.add.image(i * 430 + 90, 250 + ((i * 137) % 260), key).setDepth(0.7).setScale(PX);
       this.clouds.push({ img, speed: 5 + (i % 3) * 4 });
     }
@@ -287,21 +302,41 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
       if (y === null || blocked.some((b) => Math.abs(b.x - x) < 70)) continue;
       const n = [0, 0, 1, 0, 2, 1, 3, 0][i % 8];
       const key = `prop-${n}`;
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, pixelate(20, 21, kinds[n], 0.5));
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, pixelate(40 / PX, 42 / PX, kinds[n], 1 / PX));
       const front = i % 3 === 0 && n < 2;
       this.props.push(this.add.image(x, y + (front ? 6 : -4), key).setOrigin(0.5, 1).setScale(PX).setDepth(front ? 11 : 7).setFlipX(i % 2 === 0));
     }
   }
 
+  private tex(key: string, canvas: HTMLCanvasElement): string {
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
+    return key;
+  }
+  private sheetTex(key: string, sheet: Sheet): string {
+    if (this.textures.exists(key)) return key;
+    const tex = this.textures.addCanvas(key, sheet.canvas);
+    for (let i = 0; i < sheet.frames; i++) tex?.add(i, 0, i * sheet.w, 0, sheet.w, sheet.h);
+    return key;
+  }
   private pilotTexture(pilotId: string | null, mood: Mood): string {
-    return this.canvasArt(`pilot-${pilotId ?? 'none'}-${mood}`, CHIBI.w, CHIBI.h, (ctx) => {
-      ctx.translate(CHIBI.x, CHIBI.y);
-      drawChibi(ctx, getPilot(pilotId), mood);
-    });
+    return this.tex(pilotKey(pilotId, mood), pilotSprite(getPilot(pilotId), mood));
+  }
+  /** Luz difusa aditiva: contrasta con el píxel nítido y da el volumen 2.5D. */
+  private lamp(x: number, y: number, size: number, color: number, alpha: number): Img {
+    if (!this.textures.exists('lamp')) {
+      const tex = this.textures.createCanvas('lamp', 128, 128);
+      if (tex) {
+        const g = tex.context.createRadialGradient(64, 64, 0, 64, 64, 64);
+        g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        tex.context.fillStyle = g; tex.context.fillRect(0, 0, 128, 128); tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+    return this.add.image(x, y, 'lamp').setScale(size / 64).setTint(color).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD);
   }
 
   private createMobileView(m: BattleMobile): void {
-    const shadow = this.add.ellipse(m.x, m.y + 21, 104, 17, INK_N, 0.32).setDepth(8);
+    const shadow = this.add.ellipse(m.x, m.y + 21, 122, 19, INK_N, 0.32).setDepth(8);
     const container = this.add.container(m.x, m.y).setDepth(10);
     const sheet = assets.mobiles[m.config.id]?.sheet;
     const artKey = `mobile-art-${m.config.id}`;
@@ -321,6 +356,12 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
     let back: Img | null = null;
     let body: Img | null = null;
     let pilot: Img | null = null;
+    let light: Img | null = null;
+    let pet: Img | null = null;
+    let front: Img[] = [];
+    const lines: Img[] = [];
+    const fx: MobileView['fx'] = [];
+    const look = bridge.looks[m.id] ?? NO_EQUIP;
     if (art) {
       art.play(`${artKey}-idle`);
       container.add(art);
@@ -329,20 +370,38 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
       body = this.add.image(0, 22, 'target').setOrigin(0.5, 190 / ART_H).setScale(PX);
       container.add(body);
     } else {
-      const id = m.config.id;
-      const layer = (which: 'back' | 'body') => this.canvasArt(`mobile-${id}-${which}`, ART_W, ART_H, (ctx) => drawMobileLayer(ctx, m.config, which));
-      // Cada capa gira o respira desde su propio punto de apoyo.
-      back = this.add.image((78 - ART_CX) * ART_UNIT, (140 - ART_CY) * ART_UNIT + ART_LIFT, layer('back')).setOrigin(78 / ART_W, 140 / ART_H).setScale(PX);
-      body = this.add.image(0, 22, layer('body')).setOrigin(ART_CX / ART_W, 190 / ART_H).setScale(PX);
+      const skin = look.skin;
+      const add = (which: 'back' | 'body', key: string, canvas: HTMLCanvasElement): Img => which === 'back'
+        // Cada capa gira o respira desde su propio punto de apoyo.
+        ? this.add.image((78 - ART_CX) * ART_UNIT, (140 - ART_CY) * ART_UNIT + ART_LIFT, this.tex(key, canvas)).setOrigin(78 / ART_W, 140 / ART_H).setScale(PX)
+        : this.add.image(0, 22, this.tex(key, canvas)).setOrigin(ART_CX / ART_W, 190 / ART_H).setScale(PX);
+      const sheets = bridge.quality === 'low' ? {} : fxSheets(m.config, look);
+      const layer = (k: FxLayer): Img[] => {
+        const s = sheets[k];
+        if (!s) return [];
+        const img = this.add.image(0, ART_LIFT, this.sheetTex(s.key, s.sheet), 0).setOrigin(FX.x / FX.w, FX.y / FX.h).setScale(PX);
+        fx.push({ img, frames: s.sheet.frames });
+        return [img];
+      };
+      for (const w of ['back', 'body'] as const) lines.push(add(w, mobileKey(m.config, `${w}-line`, skin), mobileOutline(m.config, w, skin)).setVisible(false));
+      back = add('back', mobileKey(m.config, 'back', skin), mobileSprite(m.config, 'back', skin));
+      body = add('body', mobileKey(m.config, 'body', skin), mobileSprite(m.config, 'body', skin));
       for (const mood of ['idle', 'blink', 'hurt', 'happy', 'fierce'] as const) this.pilotTexture(m.pilotId, mood);
       pilot = this.add.image(0, 0, this.pilotTexture(m.pilotId, 'idle')).setOrigin(CHIBI.x / CHIBI.w, CHIBI.y / CHIBI.h).setScale(PX);
-      container.add([back, body, pilot]);
+      container.add([...layer('auraBack'), ...layer('nativeBack'), ...lines, back, body, ...layer('wings'), pilot]);
+      front = [...layer('nativeFront'), ...layer('skin'), ...layer('auraFront')];
+      const color = AURA_LIGHT[look.aura] ?? SKIN_GLOW[skin];
+      if (color !== undefined) light = this.lamp(m.x, m.y - 34, 190, color, 0.5).setDepth(9);
+      if (look.pet !== 'none') {
+        for (const mood of ['idle', 'happy', 'sad'] as const) { const p = petSheet(look.pet, mood); this.sheetTex(p.key, p.sheet); }
+        pet = this.add.image(m.x, m.y, petSheet(look.pet, 'idle').key, 0).setOrigin(PET.x / PET.w, PET.y / PET.h).setScale(PX).setDepth(10.5);
+      }
     }
     const mount = weaponMount(m);
-    const len = mountOf(m.config).length * 2;
-    const gunKey = this.canvasArt(`gun-${m.config.id}`, len + 44, 48, (ctx) => { ctx.translate(24, 24); drawGun(ctx, m.config, len); });
+    const len = (m.config.weaponMount?.length ?? 20) * 2;
+    const gunKey = this.tex(mobileKey(m.config, 'gun', look.skin), gunSprite(m.config, look.skin));
     const gun = this.add.image(mount.x, mount.y, gunKey).setOrigin(24 / (len + 44), 0.5).setScale(PX).setVisible(!m.isDummy);
-    container.add(gun);
+    container.add([gun, ...front]);
     container.setScale(m.facing, 1);
 
     const bar = this.add.graphics().setDepth(12);
@@ -354,6 +413,7 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
       container, shadow, back, body, pilot, gun, art, actionUntil: 0, bar, label,
       lastHp: -1, lastShield: -1, lastAlive: true, shownHp: m.hp, lastX: m.x, seed: m.x * 0.013,
       recoil: 0, hurt: 0, cheer: 0, walk: 0, mood: 'idle',
+      look, fx, lines, light, pet, petX: m.x - m.facing * 132, petY: m.y - 40, petMood: 'idle', ready: false,
     });
   }
 
@@ -429,14 +489,14 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
     this.activeG.clear();
     if (active && active.alive && sim.phase === 'aim') {
       // Flecha de turno sobre la cabeza
-      const y = active.y - 158 + snap(Math.sin(this.elapsed * 5) * 6);
+      const y = active.y - 180 + snap(Math.sin(this.elapsed * 5) * 6);
       const color = active.isBot ? 0xff5f6d : 0xffd23f;
       this.activeG.fillStyle(INK_N, 1);
       this.activeG.fillTriangle(active.x - 17, y - 11, active.x + 17, y - 11, active.x, y + 14);
       this.activeG.fillStyle(color, 1);
       this.activeG.fillTriangle(active.x - 11, y - 7.5, active.x + 11, y - 7.5, active.x, y + 8.5);
       this.activeG.lineStyle(3, color, 0.85);
-      this.activeG.strokeEllipse(active.x, active.y + 21, 116 + Math.sin(this.elapsed * 5) * 6, 21);
+      this.activeG.strokeEllipse(active.x, active.y + 21, 136 + Math.sin(this.elapsed * 5) * 6, 21);
     }
     for (const m of sim.mobiles) {
       const v = this.views.get(m.id);
@@ -444,7 +504,8 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
         this.createMobileView(m);
         continue;
       }
-      for (const o of [v.container, v.bar, v.label, v.shadow]) o.setVisible(m.alive);
+      for (const o of [v.container, v.bar, v.label, v.shadow, v.light]) o?.setVisible(m.alive);
+      this.syncPet(v, m, dt);
       if (!m.alive) {
         if (v.lastAlive) this.knockout(m);
         v.lastAlive = false;
@@ -472,6 +533,21 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
       const breath = Math.sin(t * 3.2) > 0.1 ? PX : 0;
       const squash = snap(v.recoil * 5);
       v.back?.setRotation(Math.round(Math.sin(t * (hovers(m.config) ? 4 : 2.4)) * 2) * 0.04 - v.recoil * 0.2);
+      const frame = this.calm ? 2 : Math.floor((this.elapsed + v.seed) * 10);
+      for (const { img, frames } of v.fx) img.setFrame(frame % frames);
+      // Con el especial listo, el contorno late aunque no haya acabado equipado.
+      const ready = !m.isDummy && m.charge >= (m.config.shots.ss.ss?.charge ?? 3);
+      if (ready && !v.ready) { this.spawnRing(m.x, m.y - 20, 70, 0xffe27a); if (m === active) this.floatText(m.x, m.y - 196, '¡ESPECIAL LISTO!', '#ffe27a', 16); }
+      v.ready = ready;
+      const glow = ready ? 0xffe27a : SKIN_GLOW[v.look.skin];
+      const beat = 0.5 + 0.5 * Math.sin(this.elapsed * (ready ? 9 : 4));
+      v.lines.forEach((l, i) => {
+        l.setVisible(glow !== undefined);
+        if (glow !== undefined) l.setTintFill(glow).setAlpha(0.45 + beat * 0.55);
+        const base = i ? v.body : v.back;
+        if (base) l.setRotation(base.rotation);
+      });
+      v.light?.setPosition(m.x, m.y - 34).setAlpha(0.36 + beat * 0.2);
       if (v.pilot) {
         const seat = designOf(m.config).seat;
         v.pilot.setPosition(snap((seat[0] - ART_CX) * ART_UNIT), snap((seat[1] - ART_CY) * ART_UNIT + ART_LIFT + breath + squash));
@@ -489,7 +565,7 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
         const clip: ClipName = !m.onGround ? 'fall' : m === active && sim.phase === 'aim' ? 'aim' : 'idle';
         this.playArt(m.id,clip,false);
       }
-      const top = snap(m.isDummy ? m.y - 74 : m.y - 112);
+      const top = snap(m.isDummy ? m.y - 86 : m.y - 134);
       v.label.setPosition(m.x, top - 2);
       v.bar.setPosition(m.x, top);
       const chasing = Math.abs(v.shownHp - m.hp) > 0.5;
@@ -500,6 +576,22 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
         this.drawBar(v, m);
       }
     }
+  }
+
+  /** La mascota flota detrás, se adelanta para celebrar y se encoge si golpean a su dueño. */
+  private syncPet(v: MobileView, m: BattleMobile, dt: number): void {
+    if (!v.pet) return;
+    const mood = !m.alive || v.hurt > 0.1 ? 'sad' : v.cheer > 0 ? 'happy' : 'idle';
+    if (mood !== v.petMood) { v.petMood = mood; v.pet.setTexture(petSheet(v.look.pet, mood).key, 0); }
+    const t = this.elapsed + v.seed * 3;
+    const jump = mood === 'happy' ? Math.abs(Math.sin(t * 8)) * 34 : 0;
+    const tx = m.x - m.facing * (mood === 'happy' ? 108 : mood === 'sad' ? 146 : 132);
+    const ty = m.y - (mood === 'sad' ? 12 : 58);
+    const k = Math.min(1, dt * 3.2);
+    v.petX += (tx - v.petX) * k;
+    if (m.alive || m.eliminatedBy !== 'fall') v.petY += (ty - v.petY) * k;
+    v.pet.setPosition(snap(v.petX), snap(v.petY + Math.sin(t * 2.4) * 6 - jump));
+    v.pet.setFlipX(m.facing < 0).setFrame(this.calm ? 0 : Math.floor(t * 10) % PET.frames);
   }
 
   /** El piloto sale despedido al perder su mobile. */
@@ -553,6 +645,30 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
     g.fillPoints(pts.map(([px, py]) => new Phaser.Math.Vector2(x + px * c - py * s, y + px * s + py * c)), true);
   }
 
+  private drawTrail(style: string, trail: Array<{ x: number; y: number }>, r: number): void {
+    const g = this.trailG;
+    const n = trail.length;
+    if (style === 'rainbow' || style === 'comet') {
+      const bands = style === 'rainbow' ? [0xff5f6d, 0xffa53d, 0xffe14a, 0x5fe07a, 0x59b8ff] : [0x3f6bff, 0x7fdcff, 0xffffff, 0x7fdcff, 0x3f6bff];
+      const w = style === 'rainbow' ? r * 0.62 : r * 0.72;
+      for (let i = 1; i < n; i++) {
+        const a = trail[i - 1]; const b = trail[i]; const k = i / n;
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const nx = -(b.y - a.y) / len; const ny = (b.x - a.x) / len;
+        bands.forEach((c, j) => { const o = (j - 2) * w * (style === 'comet' ? k : 1); g.lineStyle(w + 1, c, Math.min(1, k * 1.8)); g.lineBetween(a.x + nx * o, a.y + ny * o, b.x + nx * o, b.y + ny * o); });
+      }
+      return;
+    }
+    const heart = [[0, 1.1], [-1.1, 0], [-1, -0.75], [-0.45, -0.95], [0, -0.45], [0.45, -0.95], [1, -0.75], [1.1, 0]];
+    const spark = [[0, -1.5], [0.35, -0.35], [1.5, 0], [0.35, 0.35], [0, 1.5], [-0.35, 0.35], [-1.5, 0], [-0.35, -0.35]];
+    for (let i = 0; i < n; i += 3) {
+      const k = (i + 1) / n; const p = trail[i];
+      const drop = (1 - k) * 26; const s = r * (0.35 + k * 0.75); const side = Math.sin(i * 2.4) * r * (1 - k) * 1.6;
+      g.fillStyle(INK_N, 1); this.poly(g, p.x + side, p.y + drop, 0, s + 2.5, style === 'hearts' ? heart : spark);
+      g.fillStyle(style === 'hearts' ? (i % 2 ? 0xff6f9f : 0xffa8c8) : i % 2 ? 0xffe27a : 0xffffff, 1); this.poly(g, p.x + side, p.y + drop, 0, s, style === 'hearts' ? heart : spark);
+    }
+  }
+
   private drawProjectiles(): void {
     const sim = this.sim;
     if (!sim) return;
@@ -561,7 +677,9 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
     for (const p of sim.projectiles) {
       const r = Math.max(6, p.config.size * 0.95);
       const trail = p.trail;
-      for (let i = 1; i < trail.length; i++) {
+      const style = this.views.get(p.ownerId)?.look.trail ?? 'none';
+      if (style !== 'none') this.drawTrail(style, trail, r);
+      if (style === 'none') for (let i = 1; i < trail.length; i++) {
         const k = i / trail.length;
         this.trailG.lineStyle(r * 1.9 * k, p.config.trail, 0.2 + k * 0.5);
         this.trailG.lineBetween(trail[i - 1].x, trail[i - 1].y, trail[i].x, trail[i].y);
@@ -617,7 +735,7 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
       const origin = {x:active.x,y:active.y+mount.y};
       const h = shotHandle(active);
       const x = origin.x+h.x, y = origin.y+h.y;
-      const u = 0.4*this.zoomLevel/this.cameras.main.zoom;
+      const u = 0.8*this.zoomLevel/(PX*this.cameras.main.zoom);
       const g = this.aimGuideG;
       if (bridge.touchAim) {
         g.lineStyle(3*u,0xffffff,0.6);
@@ -649,7 +767,7 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
       bridge.windShift = compare ? landingShift(reference,withWind) : null;
     }
     this.previewG.clear();
-    const u = 0.4*this.zoomLevel/this.cameras.main.zoom;
+    const u = 0.8*this.zoomLevel/(PX*this.cameras.main.zoom);
     let lastDot: { x: number; y: number } | undefined;
     if (sim.previewEnabled) {
       for (const point of this.previewPoints) {
@@ -747,7 +865,7 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
       }
       case 'shotBonus': {
         const t=sim.mobileById(ev.targetId);
-        if(t)this.floatText(t.x,t.y-166,`${ev.label} +${ev.percent}%`,'#ffe27a',19);
+        if(t)this.floatText(t.x,t.y-190,`${ev.label} +${ev.percent}%`,'#ffe27a',19);
         break;
       }
       case 'bounce':
@@ -762,8 +880,8 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
           const shooter = sim.activeMobile();
           const own = shooter && shooter.team !== target.team ? this.views.get(shooter.id) : null;
           if (own && shooter?.alive) own.cheer = 1;
-          this.floatText(target.x, target.y - 96, `${ev.damage}`, ev.crit ? '#ffd23f' : '#ffffff', ev.crit ? 50 : 38);
-          if (ev.crit) this.floatText(target.x, target.y - 146, '¡CRÍTICO!', '#ff7a5c', 24);
+          this.floatText(target.x, target.y - 112, `${ev.damage}`, ev.crit ? '#ffd23f' : '#ffffff', ev.crit ? 50 : 38);
+          if (ev.crit) this.floatText(target.x, target.y - 164, '¡CRÍTICO!', '#ff7a5c', 24);
           if (ev.absorbed > 0) this.floatText(target.x + 52, target.y - 50, `${ev.absorbed}`, '#8fe3ff', 24);
         }
         break;
@@ -833,6 +951,10 @@ this.pixelText(z.x, z.top + 26, info.name.toUpperCase(), '#fff2ca', 16).setDepth
     if (this.puffs.length > 160) this.puffs.splice(0, this.puffs.length - 160);
     this.flashes.push({ x, y, r: radius * 1.25, age: 0, seed: Math.random() * 6, color: tone[1] });
     this.rings.push({ x, y, r: radius * 0.7, life: 0.36, maxLife: 0.36, color: 0xffffff });
+    if (radius > 30 && bridge.quality !== 'low') {
+      const l = this.lamp(x, y, radius * 3, tone[1], 0.95).setDepth(28);
+      this.tweens.add({ targets: l, alpha: 0, scale: l.scale * 1.25, duration: 420, ease: 'Quad.out', onComplete: () => l.destroy() });
+    }
     if (!loud) return;
     const word = vfx === 'electric' ? '¡ZAAP!' : vfx === 'ice' ? '¡CRASH!' : vfx === 'gravity' ? '¡VUUM!' : radius >= 115 ? '¡KABOOM!' : radius >= 85 ? '¡BOOM!' : '¡PUM!';
     const color = css(tone[1]);

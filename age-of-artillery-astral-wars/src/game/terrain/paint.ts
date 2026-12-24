@@ -7,7 +7,8 @@ export interface GroundArt { grass: [number, number]; dirt: [number, number, num
 const rgb = (c: number): Rgb => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 const W = WORLD_W / PX;
 const H = WORLD_H / PX;
-const TOP = 10; // grosor de la cara superior, en píxeles de arte
+const K = 2 / PX; // las medidas del dibujo se pensaron a 2 px de mundo por píxel
+const TOP = Math.round(11 * K); // grosor de la cara superior, en píxeles de arte
 
 /**
  * Dibuja la rejilla de colisión como suelo 2.5D en píxel: cara superior, flecos de césped
@@ -86,10 +87,10 @@ export class TerrainPainter {
   /** Repinta una zona dada en px de mundo sobre un lienzo de WORLD/PX. */
   paint(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
     this.refresh();
-    const x0 = Math.max(0, Math.floor(x / PX) - 14);
-    const x1 = Math.min(W, Math.ceil((x + w) / PX) + 14);
-    const y0 = Math.max(0, Math.floor(y / PX) - 20);
-    const y1 = Math.min(H, Math.ceil((y + h) / PX) + 20);
+    const x0 = Math.max(0, Math.floor(x / PX) - 20);
+    const x1 = Math.min(W, Math.ceil((x + w) / PX) + 20);
+    const y0 = Math.max(0, Math.floor(y / PX) - 28);
+    const y1 = Math.min(H, Math.ceil((y + h) / PX) + 28);
     if (x1 <= x0 || y1 <= y0) return;
     const { soft, deep, turf, mask } = this;
     const at = (f: Float32Array, ax: number, ay: number): number => {
@@ -120,16 +121,18 @@ export class TerrainPainter {
         if (green) col = back ? grass[3] : k <= 2 ? grass[0] : ((ax * 7 + (ay + k) * 13 + k * 5) % 11 === 0) ? grass[0] : (k === TOP - 1 && odd) ? grass[2] : grass[1];
         else col = back ? dirt[3] : k <= 2 ? lip : (k === TOP - 1 && odd) ? dirt[1] : dirt[0];
       } else {
-        const depth = at(deep, ax, ay) * (CELL / PX);
-        const run = (turf[cell] - 1) * (CELL / PX) + (ay & 1);
-        const open = turf[cell] > 0;
+        // El suavizado asoma medio píxel sobre celdas vacías: se pintan como la celda de abajo.
+        const under = turf[cell] || cell + GRID_W >= turf.length ? cell : cell + GRID_W;
+        const depth = at(deep, ax, ay) * (CELL / 2);
+        const run = under === cell ? (turf[cell] - 1) * (CELL / 2) + ((ay * PX) % CELL) / 2 : 0;
+        const open = turf[under] > 0;
         // Flecos del césped: grupos irregulares de 3 px de ancho.
         const h1 = Math.imul((ax / 3 | 0) * 374761393 + 11, 668265263) >>> 0;
         const cap = 6 + (h1 % 5) + ((ax % 3) === 1 ? 2 : 0);
-        if (open && run < cap && turf[cell] < 14) {
+        if (open && run < cap && turf[under] < 14) {
           const left = cap - run;
           col = run < 1 ? grass[0] : left <= 1 ? grass[3] : left <= 3 ? grass[2] : run < 4 ? grass[1] : ((ax + (h1 & 3)) % 4 === 0 ? grass[2] : grass[1]);
-        } else if (open && run < cap + 2 && turf[cell] < 14) col = dirt[3];
+        } else if (open && run < cap + 2 && turf[under] < 14) col = dirt[3];
         else if (depth < 1.6) col = dirt[4];
         else {
           // Volumen de la pared: luz a la izquierda y arriba, sombra a la derecha y abajo.
@@ -143,13 +146,14 @@ export class TerrainPainter {
             const base = level < 26 ? 0 : level < 58 ? 1 : 2;
             col = dirt[base];
             // Bloques de roca redondeados, en hiladas alternas.
-            const row = Math.floor(ay / 17);
-            const sx = ax + (row & 1) * 13;
+            const qx = ax / K; const qy = ay / K;
+            const row = Math.floor(qy / 17);
+            const sx = qx + (row & 1) * 13;
             const cx = Math.floor(sx / 26);
             const hash = Math.imul((cx * 73856093) ^ (row * 19349663), 2654435761) >>> 0;
             if (hash % 10 < 4 && depth > 9) {
               const rx = 6 + ((hash >> 5) & 3); const ry = 4 + ((hash >> 8) & 1);
-              const px = (sx - cx * 26 - 13 - ((hash >> 11) & 3)) / rx; const py = (ay - row * 17 - 8 + ((hash >> 13) & 3)) / ry;
+              const px = (sx - cx * 26 - 13 - ((hash >> 11) & 3)) / rx; const py = (qy - row * 17 - 8 + ((hash >> 13) & 3)) / ry;
               const m = Math.abs(px) ** 2.6 + Math.abs(py) ** 2.6;
               if (m < 1) col = m > 0.62 ? (px + py > 0.1 ? dirt[3] : base ? dirt[base - 1] : lip) : py < -0.25 ? (base ? dirt[base - 1] : lip) : dirt[Math.max(0, base - 1)];
             } else if ((hash >> 16) % 10 < 3 && ((ax * 3 + ay * 7 + hash) % 29 === 0)) col = dirt[3];

@@ -3,6 +3,7 @@ import { MOBILES, getMobile } from '../../game/data/mobiles';
 import { PILOTS } from '../../game/data/pilots';
 import { ITEMS } from '../../game/data/items';
 import { useGame, pilotDisplayName } from '../store';
+import AvatarStage from '../components/AvatarStage';
 import MobilePortrait from '../components/MobilePortrait';
 import PilotPortrait from '../components/PilotPortrait';
 
@@ -15,6 +16,8 @@ export default function Hangar() {
   const setSelectedPilot = useGame((s) => s.setSelectedPilot);
   const setLoadout = useGame((s) => s.setLoadout);
   const mastery = useGame((s) => s.mastery);
+  const equip = useGame((s) => s.equip);
+  const navigate = useGame((s) => s.navigate);
   const [note, setNote] = useState('');
 
   const mobile = getMobile(selectedMobileId);
@@ -38,7 +41,8 @@ export default function Hangar() {
     <div className="hangar">
       <section className="hangar-hero panel">
         <div className="hangar-machine">
-          <MobilePortrait mobile={mobile} size={300} pilot={pilot} />
+          <AvatarStage mobile={mobile} pilot={pilot} equip={equip} width={300} />
+          <button type="button" className="btn primary" onClick={() => navigate('style')}>Cambiar estilo</button>
         </div>
         <div className="hangar-info">
           <span className="badge">{mobile.role}</span>

@@ -1,12 +1,12 @@
 import type { BattleMobile, ProjectileConfig, ShotConfig } from '../types';
 import { MOBILE_RADIUS } from '../ballistics/engine';
 
-const MOUNT_SCALE = 1.36;
+const MOUNT_SCALE = 1.6;
 
 export function weaponMount(m: BattleMobile) {
   // Los datos describen el arma en el tamaño original del mobile; el sprite la escala.
   const raw = m.config.weaponMount ?? { x: 10, y: -10, length: 20 };
-  return { x: raw.x * MOUNT_SCALE, y: raw.y * MOUNT_SCALE - 8, length: raw.length * MOUNT_SCALE };
+  return { x: raw.x * MOUNT_SCALE, y: raw.y * MOUNT_SCALE - 13, length: raw.length * MOUNT_SCALE };
 }
 
 export function muzzleOf(m: BattleMobile, angle = m.angle, facing = m.facing): { x: number; y: number } {
@@ -34,7 +34,7 @@ export function slowFactor(m: BattleMobile): number {
 }
 
 /** Zona del piloto: lo que se ve montado sobre el mobile también se puede golpear. */
-export const PILOT_HIT = { x: -10, y: -54, r: 20 };
+export const PILOT_HIT = { x: -11, y: -66, r: 25 };
 
 export function touchesMobile(m: BattleMobile, x: number, y: number, extra: number): boolean {
   if (Math.hypot(m.x - x, m.y - y) <= MOBILE_RADIUS + extra) return true;
