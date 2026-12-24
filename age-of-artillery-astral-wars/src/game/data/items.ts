@@ -22,7 +22,7 @@ export const ITEMS: ItemConfig[] = [
     delayCost: 60, maxPerBattle: 2, icon: 'R', color: 0xc08552,
   },
   {
-    id: 'delay', name: 'Acelerador de Iniciativa', desc: 'Reduce 70 puntos el delay acumulado del mobile activo.',
+    id: 'delay', name: 'Acelerador de Iniciativa', desc: 'Resta 70 puntos al delay de este turno.',
     delayCost: 40, maxPerBattle: 2, icon: 'A', color: 0xb197fc,
   },
 ];

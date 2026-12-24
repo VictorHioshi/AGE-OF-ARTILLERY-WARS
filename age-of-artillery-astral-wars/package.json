@@ -12,6 +12,8 @@
     "calibrate": "vite-node scripts/calibrate.ts"
   },
   "dependencies": {
+    "@fontsource/jersey-15": "^5.3.1",
+    "@fontsource/press-start-2p": "^5.3.1",
     "phaser": "^3.90.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BattleSim } from './battle';
+import { BattleSim, SHOCK_DELAY } from './battle';
 import { dragShotAim, shotHandle, touchAimAt } from './aim-input';
 import { AIM_CELL, formatShift, landingShift } from './aim-grid';
 import { MOBILE_RADIUS, simulateShot } from '../ballistics/engine';
 import { getLesson } from '../data/lessons';
-import { effectiveProjectile, muzzleOf } from './projectile-utils';
+import { effectiveProjectile, muzzleOf, PILOT_HIT, touchesMobile } from './projectile-utils';
 
 function makeSim(overrides: Partial<{
   seed: number;
@@ -457,4 +457,48 @@ describe('impacto previsto al apuntar a mano', () => {
     }
   });
 
+});
+
+describe('objetos y estados que afectan al turno', () => {
+  // Coste de delay que deja el turno, leído en la ventaja del rival.
+  const turnCost = (prepare: (sim: BattleSim) => void): number => {
+    const sim = makeSim();
+    const m = sim.activeMobile()!;
+    const rival = sim.mobiles.find((o) => o.id !== m.id)!;
+    rival.nextAt = 0;
+    prepare(sim);
+    sim.manualEndTurn();
+    return m.nextAt - rival.nextAt;
+  };
+  it('el Acelerador de Iniciativa adelanta el próximo turno', () => {
+    const long = (sim: BattleSim) => { sim.turnTime -= 15; };
+    const plain = turnCost(long);
+    const boosted = turnCost((sim) => { long(sim); sim.activeMobile()!.items = ['delay']; expect(sim.useItem('delay')).toBe(true); });
+    expect(boosted).toBe(plain - 70 + 40);
+  });
+  it('el aturdimiento retrasa un turno y luego expira', () => {
+    const plain = turnCost(() => {});
+    const sim = makeSim();
+    const m = sim.activeMobile()!;
+    m.statuses.push({ kind: 'shock', turns: 1, dps: 0 });
+    const rival = sim.mobiles.find((o) => o.id !== m.id)!;
+    rival.nextAt = 0;
+    sim.manualEndTurn();
+    expect(m.nextAt - rival.nextAt).toBe(plain + SHOCK_DELAY);
+    expect(m.statuses).toHaveLength(0);
+  });
+  it('la ralentización de un turno sigue activa al moverse', () => {
+    const sim = makeSim();
+    const rival = sim.mobiles.find((o) => o.id !== sim.activeId)!;
+    rival.nextAt = 0;
+    rival.statuses.push({ kind: 'slow', turns: 1, dps: 0 });
+    sim.manualEndTurn();
+    expect(sim.activeId).toBe(rival.id);
+    expect(rival.statuses.some((s) => s.kind === 'slow')).toBe(true);
+  });
+  it('el piloto visible también recibe impactos', () => {
+    const m = makeSim().activeMobile()!;
+    expect(touchesMobile(m, m.x + PILOT_HIT.x * m.facing, m.y + PILOT_HIT.y, 0)).toBe(true);
+    expect(touchesMobile(m, m.x + 90, m.y + PILOT_HIT.y, 0)).toBe(false);
+  });
 });

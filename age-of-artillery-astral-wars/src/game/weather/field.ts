@@ -2,7 +2,7 @@ import type { FieldKind, FieldZone, ProjectileRuntime } from '../types';
 
 export const FIELD_INFO: Record<FieldKind,{name: string; color: number; description: string}> = {
   tornado: {name:'Tornado',color:0x76e9c4,description:'Levanta el disparo y reduce su avance horizontal.'},
-  thunder: {name:'Trueno',color:0xa4a4ff,description:'Añade 10% de daño y puede aplicar Choque si el disparo no tiene estado.'},
+  thunder: {name:'Trueno',color:0xa4a4ff,description:'Añade 10% de daño y puede aturdir: el rival tarda 45 de delay más en volver a jugar.'},
   laser: {name:'Láser astral',color:0xff82d3,description:'Acelera horizontalmente el proyectil al cruzar.'},
   solar: {name:'Luz solar',color:0xffd577,description:'Refuerza el daño 14% y excava 8 px extra si el proyectil ya excava.'},
   lunar: {name:'Luz lunar',color:0xa5deff,description:'Reduce la caída del proyectil después de cruzar el velo.'},

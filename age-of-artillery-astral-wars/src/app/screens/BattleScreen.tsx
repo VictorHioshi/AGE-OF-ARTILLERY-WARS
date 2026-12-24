@@ -3,22 +3,25 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import Phaser from 'phaser';
 import { BattleScene } from '../../game/scene';
 import { BattleSim } from '../../game/combat/battle';
+import { PX } from '../../game/art/pixel';
 import { dragShotAim, type ShotAim } from '../../game/combat/aim-input';
 import { bridge, setBridgeZoom } from '../../game/bridge';
 import { onBattleMessage } from '../bus';
 import { getLesson } from '../../game/data/lessons';
 import { MOBILES } from '../../game/data/mobiles';
-import { PILOTS } from '../../game/data/pilots';
+import { getPilot, PILOTS } from '../../game/data/pilots';
 import { getItem } from '../../game/data/items';
 import { FIELD_INFO } from '../../game/weather/field';
 import { formatShift, landingShift, PRACTICE_WIND_LEVELS } from '../../game/combat/aim-grid';
 import { shotRank } from '../../game/combat/shot-rank';
 import { windDirectionLabel } from '../../game/weather/wind';
 import { LESSONS } from '../../game/data/lessons';
-import type { LessonConfig, PilotConfig } from '../../game/types';
+import type { LessonConfig } from '../../game/types';
 import { battleLoadoutItems, useGame } from '../store';
-import WindCompass from '../components/WindCompass';
 import PilotPortrait from '../components/PilotPortrait';
+import CutIn from '../components/CutIn';
+import DuelBar from '../components/DuelBar';
+import ShotIcon from '../components/ShotIcon';
 
 type ShotKey = 's1' | 's2' | 'ss';
 const TOUCH_LAYOUT = '(max-width: 650px), (max-height: 550px) and (max-width: 1050px)';
@@ -48,7 +51,7 @@ interface HudSnapshot {
   items: string[];
   shotsFired: number;
   playerTeam: number;
-  teamMobiles: Array<{ id: string; name: string; team: number; hp: number; maxHp: number; alive: boolean; shield: number }>;
+  teamMobiles: Array<{ id: string; name: string; pilotId: string | null; team: number; hp: number; maxHp: number; alive: boolean; shield: number }>;
   lessonShots: number;
   lessonResult: 'success' | 'fail' | null;
   lessonMaxShots: number;
@@ -92,7 +95,7 @@ function buildSnapshot(sim: BattleSim): HudSnapshot {
     teamMobiles: sim.mobiles
       .filter((m) => !m.isDummy)
       .map((m) => ({
-        id: m.id, name: m.config.name, team: m.team,
+        id: m.id, name: m.config.name, pilotId: m.pilotId, team: m.team,
         hp: m.hp, maxHp: m.maxHp, alive: m.alive, shield: m.shield,
       })),
     lessonShots: sim.lessonShots,
@@ -241,10 +244,11 @@ export default function BattleScreen() {
       });
     } else {
       const botPool = MOBILES.map((m) => m.id).filter((id) => id !== st.selectedMobileId);
+      const rivals = PILOTS.filter((p) => p.id !== st.selectedPilotId);
       const bot = (team: number, spawnIndex: number) => ({
         mobileId: botPool[Math.floor(Math.random() * botPool.length)],
         team,
-        pilotId: PILOTS[Math.floor(Math.random() * PILOTS.length)].id,
+        pilotId: rivals[Math.floor(Math.random() * rivals.length)].id,
         isBot: true,
         difficulty: cfg.difficulty,
         items: ['heal', 'heal', 'shield', 'double', 'windscreen'],
@@ -282,9 +286,11 @@ export default function BattleScreen() {
     const viewSize = () => {
       const rect = container.getBoundingClientRect();
       const ratio = rect.width / Math.max(1, rect.height);
-      if (!phoneLayout.matches) return { width: 1920, height: 1080 };
-      if (ratio > 16/9) return { width: 1920, height: Math.max(410, Math.round(1920 / ratio)) };
-      return { width: Math.min(1920, Math.max(960, Math.round(1080 * ratio))), height: 1080 };
+      // El lienzo se mide en píxeles de arte (2 px de mundo cada uno).
+      const full = (sim.map.compact ? 1560 : 1920) / PX;
+      if (ratio >= 16/9) return { width: full, height: Math.round(full / Math.min(ratio, 3)) };
+      if (!phoneLayout.matches) return { width: full, height: Math.round(full * 9 / 16) };
+      return { width: Math.min(full, Math.max(480, Math.round(540 * ratio))), height: 540 };
     };
     const initialZoom = 1;
     bridge.zoom = initialZoom;
@@ -297,7 +303,7 @@ export default function BattleScreen() {
       backgroundColor: '#0a0718',
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: [BattleScene],
-      render: { antialias: true },
+      pixelArt: true,
     });
     gameRef.current = game;
     const resize = new ResizeObserver(() => {
@@ -413,10 +419,6 @@ export default function BattleScreen() {
 
   const lesson = activeLessonId ? getLesson(activeLessonId) : null;
   const sim = bridge.sim;
-  const pilot: PilotConfig | null = sim?.playerMobile()?.pilotId
-    ? PILOTS.find((p) => p.id === sim.playerMobile()?.pilotId) ?? null
-    : null;
-
   const applyZoom = (z: number) => {
     setZoomState(z);
     setBridgeZoom(z);
@@ -570,29 +572,23 @@ export default function BattleScreen() {
 
       {hud && (
         <div className="hud">
+          <DuelBar mobiles={hud.teamMobiles} playerTeam={hud.playerTeam} activeId={hud.activeId} wind={hud.wind}
+            clock={hud.mode === 'training' ? '∞' : `${Math.max(0, Math.ceil(hud.turnTime))}`}
+            urgent={hud.mode !== 'training' && hud.canAct && hud.turnTime <= 8}
+            state={hud.phase === 'flying' ? 'En vuelo' : hud.activeIsBot ? 'Turno rival' : 'Tu turno'} />
           <div className="touch-rotate-note">Gira el teléfono para ver más del campo</div>
           <header className="touch-status">
-            <div className="touch-status-reading">
-              <strong>{hud.phase === 'flying' ? 'En vuelo' : hud.activeIsBot ? 'Turno rival' : 'Tu turno'}</strong>
-              <span>{hud.mode === 'training' ? '∞' : `${Math.max(0, Math.ceil(hud.turnTime))} s`}</span>
-              <span title="Vida">♥ {Math.round(hud.hp)}</span>
-            </div>
-            <div className="touch-wind" aria-label={hud.wind.strength === 0 ? 'Viento cero' :
-              `Viento ${hud.wind.strength} hacia ${windDirectionLabel(hud.wind.dir)}`}>
-              {hud.wind.strength > 0 && <span className="touch-wind-arrow" style={{transform:`rotate(${-hud.wind.dir}deg)`}}>➜</span>}
-              <span>Viento</span> <strong>{hud.wind.strength}</strong>
-            </div>
             <button type="button" className="btn fullscreen-toggle" onClick={() => void toggleFullScreen()}
               aria-label={fullScreen ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-pressed={fullScreen}>⛶</button>
             <button type="button" className="btn" onClick={() => setControlsOpen(!controlsOpen)}
               aria-expanded={controlsOpen} aria-controls="battle-extras">Opciones</button>
           </header>
-          {hud.canAct && (
+          {hud.canAct && hud.mode === 'training' && (
             <div className="wind-compare-hint live-impact-hint manual-impact-hint" aria-label="Referencia de tiro sin viento"
               data-reference-x={bridge.referenceImpact ? Math.round(bridge.referenceImpact.x) : undefined}
               data-reference-y={bridge.referenceImpact ? Math.round(bridge.referenceImpact.y) : undefined}
               data-practice-x={compare && bridge.practiceImpact ? Math.round(bridge.practiceImpact.x) : undefined}
-              title="Arrastra la mira azul. Cada marca larga de la regla equivale a un ancho de Mobile. Corrige según el viento antes de disparar.">
+              title="Arrastra la mira roja. Cada marca larga de la regla equivale a un ancho de Mobile. Corrige según el viento antes de disparar.">
               {compare
                 ? <><strong>Dorado: sin viento · Verde: con viento</strong>{bridge.windShift !== null && ` · Desvío: ${formatShift(bridge.windShift)}`}</>
                 : <><strong>Guía sin viento</strong> · 1 marca larga = 1 Mobile</>}
@@ -618,7 +614,7 @@ export default function BattleScreen() {
                 <button type="button" className="btn" aria-pressed={grid} onClick={toggleGrid}>Cuadrícula</button>
                 <p>Cada marca larga de la regla mide un ancho de Mobile. La × rosa marca dónde cayó el tiro anterior.</p>
                 {practiceTools}
-                <p>Arrastra la mira azul: gírala para cambiar el ángulo, aléjala para dar fuerza y acércala para quitarla. Suelta para fijar.</p>
+                <p>Arrastra la mira roja: gírala para cambiar el ángulo, aléjala para dar fuerza y acércala para quitarla. Suelta para fijar.</p>
                 <div className="touch-extra-row">
                   <button className="btn" aria-label="Bajar ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(-1)}>−1°</button>
                   <button className="btn" aria-label="Subir ángulo un grado" disabled={!hud.canAct} onClick={() => sim?.adjustAngle(1)}>+1°</button>
@@ -651,52 +647,11 @@ export default function BattleScreen() {
               </section>
             </div>
           )}
-          <div className="hud-top-left">
-            <div className="panel queue-panel">
-              <div className="panel-label">Orden de turnos</div>
-              <div className="queue">
-                {hud.queue.slice(0, 6).map((q) => (
-                  <div
-                    key={q.id}
-                    className={`queue-chip${q.id === hud.activeId ? ' active' : ''}${q.team === hud.playerTeam ? ' ally' : ' enemy'}`}
-                  >
-                    <span>{q.name}</span>
-                    <small>{q.isBot ? ' · bot' : ''}</small>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="panel teams-panel">
-              <div className="panel-label">Mobiles</div>
-              {hud.teamMobiles.map((m) => (
-                <div key={m.id} className={`team-row${m.alive ? '' : ' dead'}${m.team === hud.playerTeam ? ' ally' : ' enemy'}`}>
-                  <span className="team-name">{m.name}</span>
-                  <div className="mini-bar">
-                    <div className="mini-fill" style={{ width: `${Math.max(0, (m.hp / m.maxHp) * 100)}%` }} />
-                    {m.shield > 0 && <div className="mini-shield" style={{ width: `${Math.min(100, (m.shield / m.maxHp) * 100)}%` }} />}
-                  </div>
-                  <small>{Math.round(m.hp)}</small>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="hud-top-center">
-            <WindCompass wind={hud.wind} prev={hud.prevWind} />
-            <div className="wind-caption">
-              {`Viento ${hud.wind.strength} · ${hud.wind.dir}°`}
-            </div>
-          </div>
-
           <div className="hud-top-right">
             <button type="button" className="btn small" aria-pressed={grid} onClick={toggleGrid}>Cuadrícula</button>
             {hud.mode === 'training' && <details className="desktop-practice-tools panel">
               <summary>Medidor de viento</summary>{practiceTools}
             </details>}
-            <div className="panel timer-panel">
-              <span className="timer-label">{hud.mode === 'training' ? '∞' : `${Math.max(0, Math.ceil(hud.turnTime))}s`}</span>
-              <span className="timer-sub">{hud.phase === 'flying' ? 'Proyectil en vuelo' : hud.activeIsBot ? 'Turno del bot' : `Turno ${hud.turnIndex}`}</span>
-            </div>
             <div className="zoom-controls">
               {[1, 1.25, 1.5].map((z) => (
                 <button key={z} className={zoom === z ? 'active' : ''} onClick={() => applyZoom(z)}>
@@ -767,15 +722,17 @@ export default function BattleScreen() {
                 return (
                   <button
                     key={key}
-                    className={`shot-btn${selectedShot === key ? ' selected' : ''}`}
+                    className={`shot-btn ${key}${selectedShot === key ? ' selected' : ''}${key === 'ss' && hud.charge >= hud.ssNeed ? ' ready' : ''}`}
+                    style={key === 'ss' ? { ['--charge' as string]: `${Math.min(1, hud.charge / hud.ssNeed) * 100}%` } : undefined}
                     disabled={disabled}
                     onClick={() => selectShot(key)}
                     aria-pressed={selectedShot === key}
                     title={shot?.name ? `${shot.name}: ${shot.desc}` : undefined}
                   >
+                    {shot && <ShotIcon projectile={shot.projectile} />}
                     <strong>{key === 'ss' ? 'SS' : key.toUpperCase()}</strong>
                     <small>{shot?.name ?? ''}</small>
-                    {key === 'ss' && <em>{hud.charge}/{hud.ssNeed}</em>}
+                    {key === 'ss' && <em>{hud.charge >= hud.ssNeed ? '¡Listo!' : `${hud.charge}/${hud.ssNeed}`}</em>}
                   </button>
                 );
               })}
@@ -791,6 +748,7 @@ export default function BattleScreen() {
             <div className="fire-row">
               <button
                 className="fire-btn"
+                aria-label="Disparar"
                 disabled={!hud.canAct}
                 onPointerDown={fireStart}
                 onPointerUp={(e) => fireStop(e,false)}
@@ -798,27 +756,11 @@ export default function BattleScreen() {
                 onLostPointerCapture={(e) => fireStop(e,true)}
                 onClick={(e) => { if (e.detail === 0 && hud.canAct) sim?.fire(selectedShotRef.current); }}
               >
-                Disparar
+                ¡Fuego!
               </button>
               <button className="btn small desktop-battle-secondary" disabled={!hud.canAct} onClick={() => sim?.manualEndTurn()}>
                 Terminar turno
               </button>
-            </div>
-          </div>
-
-          <div className="hud-status panel">
-            <div className="status-head">
-              <span>{sim?.playerMobile()?.config.name ?? ''}</span>
-              <small>{hud.statuses}</small>
-            </div>
-            <div className="hp-bar">
-              <div className="hp-fill" style={{ width: `${Math.max(0, (hud.hp / hud.maxHp) * 100)}%` }} />
-              {hud.shield > 0 && <div className="hp-shield" style={{ width: `${Math.min(100, (hud.shield / hud.maxHp) * 100)}%` }} />}
-            </div>
-            <div className="status-meta">
-              <span>{Math.round(hud.hp)} / {hud.maxHp}</span>
-              {hud.shield > 0 && <span>Escudo {Math.round(hud.shield)}</span>}
-              <span>Disparos: {hud.shotsFired}</span>
             </div>
           </div>
 
@@ -837,25 +779,22 @@ export default function BattleScreen() {
             </div>
           )}
 
-          {pilot && (
-            <div className="hud-pilot">
-              <PilotPortrait pilot={pilot} size={72} />
-            </div>
-          )}
-
           <div className="hud-log">
             {messages.slice(-2).map((m, i) => <div key={`${i}-${m}`}>{m}</div>)}
           </div>
         </div>
       )}
 
+      <CutIn />
+
       {showBattleResult && (
-        <div className="overlay">
-          <div className="result-card">
-            <h2>{playerWin ? 'Victoria' : 'Derrota'}</h2>
+        <div className="overlay battle-end">
+          <div className={`result-card ${playerWin ? 'win' : 'lose'}`}>
+            <div className="result-pilot"><PilotPortrait pilot={getPilot(sim?.playerMobile()?.pilotId ?? null)} size={170} mood={playerWin ? 'happy' : 'hurt'} /></div>
+            <h2>{playerWin ? '¡Victoria!' : 'Derrota'}</h2>
             <p className="result-sub">
               {playerWin
-                ? 'El escuadrón rival quedó fuera de combate. La física estaba de tu lado.'
+                ? 'El equipo rival quedó fuera de combate.'
                 : 'Tu mobile fue destruido. Ajusta el ángulo, compensa el viento y vuelve a intentarlo.'}
             </p>
             <div className="reward-line">

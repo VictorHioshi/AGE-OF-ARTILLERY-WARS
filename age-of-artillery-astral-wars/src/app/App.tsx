@@ -4,6 +4,7 @@ import { useGame } from './store';
 import { bridge } from '../game/bridge';
 import MatchSetup, { MatchLoadout } from './screens/MatchSetup';
 import Header from './components/Header';
+import SceneBackdrop from './components/SceneBackdrop';
 import Home from './screens/Home';
 import BattleScreen from './screens/BattleScreen';
 import Hangar from './screens/Hangar';
@@ -19,6 +20,7 @@ export default function App() {
   const screen = useGame((s) => s.screen);
   const ensureMissions = useGame((s) => s.ensureMissions);
   const quality = useGame((s) => s.settings.quality);
+  const mapId = useGame((s) => s.battleConfig.mapId);
 
   useEffect(() => {
     ensureMissions();
@@ -48,7 +50,8 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell screen-${screen}`}>
+      <SceneBackdrop mapId={mapId} />
       <Header />
       <main className="app-main">{content}</main>
       <footer className="app-footer">

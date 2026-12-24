@@ -15,7 +15,7 @@ Prototipo jugable de artillería estratégica por turnos con balística real, vi
 - Academia con 22 lecciones evaluadas por el motor.
 - Laboratorio balístico con trayectoria, impacto, ápice, tiempo y tablas generadas por simulación.
 - Hangar, colección de 8 pilotos, gacha local con pity visible, misiones diarias y persistencia en IndexedDB.
-- 34 pruebas automatizadas del motor, el terreno, el viento, los turnos, los bots y el gacha.
+- 73 pruebas automatizadas del motor, el terreno, el viento, los turnos, los bots y el gacha.
 
 ## Requisitos
 
@@ -27,7 +27,7 @@ Prototipo jugable de artillería estratégica por turnos con balística real, vi
 ```bash
 npm install
 npm run dev        # desarrollo en http://localhost:5173
-npm test          # 34 pruebas automatizadas (vitest)
+npm test          # 73 pruebas automatizadas (vitest)
 npm run calibrate # regenera docs/CALIBRATION_TABLES.md con el motor
 npm run build     # comprobación de tipos + build de producción en dist/
 npm run preview   # sirve el build de producción
@@ -59,6 +59,7 @@ src/
     ai/         bots que simulan disparos reales
     weather/    modelo de viento
     data/       proyectiles, mobiles, pilotos, mapas, objetos, lecciones
+    art/        sprites, escenarios y conversión a píxel
     scene.ts    escena Phaser (render, cámara, VFX)
   services/     gacha local
   persistence/  IndexedDB
@@ -71,7 +72,7 @@ scripts/        calibración
 
 - Multijugador online real, matchmaking, reconexión y espectadores (Fase C).
 - Audio (música, efectos, voces) y emotes.
-- Arte final: los retratos y mobiles son ilustraciones vectoriales provisionales.
+- Hojas de animación cuadro a cuadro: los sprites en píxel se generan por código y se animan por capas.
 - Editores internos de contenido.
 - Boss mundial, raids, clanes, temporadas y colaboraciones (Fase D).
 

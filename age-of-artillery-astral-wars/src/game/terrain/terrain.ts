@@ -1,5 +1,5 @@
 import type { MapConfig, Vec2 } from '../types';
-import { hashString, makeRng, clamp } from '../math';
+import { makeRng, clamp } from '../math';
 
 export const CELL = 4;
 export const GRID_W = 480;
@@ -229,51 +229,4 @@ export function buildTerrain(map: MapConfig, seed: number): {
   }
 
   return { terrain, spawnPoints };
-}
-
-// ---------- Pintado provisional del terreno ----------
-
-function toHex(color: number): string {
-  return '#' + color.toString(16).padStart(6, '0');
-}
-
-function shade(color: number, factor: number): string {
-  const r = Math.min(255, Math.round(((color >> 16) & 0xff) * factor));
-  const g = Math.min(255, Math.round(((color >> 8) & 0xff) * factor));
-  const b = Math.min(255, Math.round((color & 0xff) * factor));
-  return `rgb(${r},${g},${b})`;
-}
-
-export function paintTerrainRegion(
-  ctx: CanvasRenderingContext2D,
-  terrain: Terrain,
-  palette: MapConfig['palette'],
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-): void {
-  const minX = clamp(Math.floor(x / CELL), 0, GRID_W);
-  const maxX = clamp(Math.ceil((x + w) / CELL), 0, GRID_W);
-  const minY = clamp(Math.floor(y / CELL), 0, GRID_H);
-  const maxY = clamp(Math.ceil((y + h) / CELL), 0, GRID_H);
-  for (let gy = minY; gy < maxY; gy++) {
-    for (let gx = minX; gx < maxX; gx++) {
-      const solid = terrain.grid[terrain.index(gx, gy)] === 1;
-      if (!solid) continue;
-      const isTop = !terrain.solidCell(gx, gy - 1);
-      const baseColor = gy * CELL > 900 ? palette.ground2 : palette.ground1;
-      const v = 0.92 + ((hashString(`${gx}:${gy}`) % 11) / 11) * 0.16;
-      ctx.fillStyle = isTop ? toHex(palette.top) : shade(baseColor, v);
-      ctx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
-    }
-  }
-}
-
-export function paintTerrainAll(
-  ctx: CanvasRenderingContext2D,
-  terrain: Terrain,
-  palette: MapConfig['palette'],
-): void {
-  paintTerrainRegion(ctx, terrain, palette, 0, 0, WORLD_W, WORLD_H);
 }

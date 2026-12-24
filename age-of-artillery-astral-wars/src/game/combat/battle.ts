@@ -14,11 +14,12 @@ import { getProjectile } from '../data/projectiles';
 import { getItem } from '../data/items';
 import { getPilot } from '../data/pilots';
 import { clamp, dist, makeRng, Rng } from '../math';
-import { effectiveProjectile, inTrueAngle, muzzleOf, slowFactor } from './projectile-utils';
+import { effectiveProjectile, inTrueAngle, muzzleOf, slowFactor, touchesMobile } from './projectile-utils';
 import { runBotTurn } from '../ai/bot';
 import { shotRank } from './shot-rank';
 
 const CHARGE_SECONDS = 1.4;
+export const SHOCK_DELAY = 45;
 
 interface PendingShot {
   angle: number;
@@ -83,6 +84,7 @@ export class BattleSim {
   private pendingShotCost = 0;
   private pendingItemCost = 0;
   private pendingExtraCost = 0;
+  private pendingDiscount = 0;
   private moveDir: -1 | 0 | 1 = 0;
   private postShotTimer = 0;
   private previewShotId: 's1' | 's2' | 'ss' = 's1';
@@ -194,7 +196,7 @@ export class BattleSim {
       pilotId: init.pilotId,
       x: init.x,
       y: init.y,
-      facing: 1,
+      facing: !dummy && init.x > WORLD_W / 2 ? -1 : 1,
       angle: 45,
       power: 60,
       hp: dummy ? 9999 : config.hp,
@@ -446,7 +448,8 @@ export class BattleSim {
         break;
       }
       case 'delay':
-        m.nextAt = Math.max(0, m.nextAt - 70);
+        // El mobile activo siempre tiene nextAt 0: el descuento se cobra al cerrar el turno.
+        this.pendingDiscount += 70;
         break;
       default:
         return false;
@@ -636,8 +639,7 @@ export class BattleSim {
   ): { id: string; x: number; y: number } | null {
     for (const m of this.mobiles) {
       if (!m.alive || m.id === excludeId) continue;
-      const d = dist(m.x, m.y, x, y);
-      if (d <= MOBILE_RADIUS + extra) return { id: m.id, x: m.x, y: m.y };
+      if (touchesMobile(m, x, y, extra)) return { id: m.id, x: m.x, y: m.y };
     }
     return null;
   }
@@ -1056,7 +1058,7 @@ export class BattleSim {
         m.hp = Math.max(0, m.hp - s.dps);
         this.emit({ type: 'status', targetId: m.id, kind: s.kind });
       }
-      s.turns--;
+      if (s.kind !== 'slow' && s.kind !== 'shock') s.turns--;
     }
     m.statuses = m.statuses.filter((s) => s.turns > 0);
     if (m.hp <= 0 && m.alive) this.eliminate(m, 'destroyed');
@@ -1110,12 +1112,17 @@ export class BattleSim {
       const elapsed = Math.max(0, this.turnSeconds - this.turnTime);
       let cost = 20 + elapsed * 6 + this.pendingShotCost + this.pendingItemCost + this.pendingExtraCost;
       if (m.config.passive.type === 'delayReduce') cost *= 1 - m.config.passive.value;
-      m.nextAt += Math.round(cost);
+      if (m.statuses.some((s) => s.kind === 'shock')) cost += SHOCK_DELAY;
+      m.nextAt += Math.max(0, Math.round(cost - this.pendingDiscount));
+      // Ralentización y aturdimiento duran todo el turno propio y expiran al cerrarlo.
+      for (const s of m.statuses) if (s.kind === 'slow' || s.kind === 'shock') s.turns--;
+      m.statuses = m.statuses.filter((s) => s.turns > 0);
       this.emit({ type: 'turnEnd', mobileId: m.id, reason });
     }
     this.pendingShotCost = 0;
     this.pendingItemCost = 0;
     this.pendingExtraCost = 0;
+    this.pendingDiscount = 0;
     const alive = this.mobiles.filter((x) => x.alive && x.nextAt !== Infinity);
     if (alive.length) {
       let min = Infinity;

@@ -6,6 +6,7 @@ import { FIELD_INFO } from '../../game/weather/field';
 import { useGame } from '../store';
 import PilotPortrait from '../components/PilotPortrait';
 import MobilePortrait from '../components/MobilePortrait';
+import SceneBackdrop from '../components/SceneBackdrop';
 
 const MODES = [
   { id: 'training', label: 'Práctica', desc: 'Objetivo inmóvil y sin límite de turnos' },
@@ -19,7 +20,6 @@ const DIFFS = [
   { id: 'expert', label: 'Experto' },
   { id: 'master', label: 'Maestro' },
 ] as const;
-const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 export default function MatchSetup() {
   const cfg = useGame(s => s.battleConfig);
@@ -30,13 +30,13 @@ export default function MatchSetup() {
   return (
     <section className="astral-preflight" aria-labelledby="setup-title">
       <div className="preflight-head">
-        <div><span className="lobby-kicker">PREPARACIÓN · 1 DE 2</span><h1 id="setup-title">Elige la arena</h1></div>
+        <div><span className="lobby-kicker">Paso 1 de 2</span><h1 id="setup-title">Elige la arena</h1></div>
         <button className="btn" type="button" onClick={() => navigate('home')}>Volver al inicio</button>
       </div>
       <div className="preflight-layout">
         <div className="panel preflight-field">
-          <div className="astral-map-banner" style={{background: `linear-gradient(150deg,${hex(arena.palette.sky1)},${hex(arena.palette.mid)})`}}>
-            <svg aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 108 52 73 99 91 157 44 230 88 292 58 400 95V120H0Z" fill={hex(arena.palette.sky1)} opacity=".8" /></svg>
+          <div className="astral-map-banner">
+            <SceneBackdrop mapId={arena.id} className="map-art" />
             <div><strong>{arena.name}</strong><span>{arena.subtitle}</span></div>
           </div>
           <label className="preflight-select">Mapa
@@ -87,7 +87,7 @@ export function MatchLoadout() {
   const arena = MAPS.find(m => m.id === cfg.mapId) ?? MAPS[0];
   return (
     <div className="astral-preflight">
-      <span className="lobby-kicker">PREPARACIÓN · 2 DE 2</span>
+      <span className="lobby-kicker">Paso 2 de 2</span>
           <section className="astral-loadout panel" aria-labelledby="mobile-picker-title">
             <header className="picker-head">
               <div><h2 id="mobile-picker-title">{pickerTab === 'mobile' ? 'Elige tu Mobile' : 'Elige tu piloto'}</h2>
@@ -103,13 +103,13 @@ export function MatchLoadout() {
               {pickerTab === 'mobile' ? MOBILES.map((m) => (
                 <button type="button" key={m.id} className={`picker-mobile${m.id === mobile.id ? ' selected' : ''}`}
                   aria-label={`Elegir ${m.name}`} aria-pressed={m.id === mobile.id} onClick={() => setSelectedMobile(m.id)}>
-                  <MobilePortrait mobile={m} size={48} />
+                  <MobilePortrait mobile={m} size={74} />
                   <span><strong>{m.name}</strong><small>{m.role}</small></span>
                 </button>
               )) : ownedPilots.map(({id}) => getPilot(id)).filter(p => !!p).map(p => (
                 <button type="button" key={p.id} className={`picker-mobile${p.id === selectedPilotId ? ' selected' : ''}`}
                   aria-label={`Equipar a ${p.name}`} aria-pressed={p.id === selectedPilotId} onClick={() => setSelectedPilot(p.id)}>
-                  <PilotPortrait pilot={p} size={48} />
+                  <PilotPortrait pilot={p} size={58} face />
                   <span><strong>{p.name}</strong><small>{p.passive.desc}</small></span>
                 </button>
               ))}

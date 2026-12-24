@@ -38,7 +38,7 @@ export default function Hangar() {
     <div className="hangar">
       <section className="hangar-hero panel">
         <div className="hangar-machine">
-          <MobilePortrait mobile={mobile} size={340} />
+          <MobilePortrait mobile={mobile} size={300} pilot={pilot} />
         </div>
         <div className="hangar-info">
           <span className="badge">{mobile.role}</span>

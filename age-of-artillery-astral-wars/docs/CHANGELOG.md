@@ -1,5 +1,27 @@
 # Changelog
 
+## Rediseño en píxel 2.5D
+
+### Visual
+
+- Sprites en píxel de los 12 mobiles y los 10 pilotos, dibujados por código (`src/game/art/`), con cinco expresiones por piloto.
+- Suelo 2.5D: cara superior visible, flecos de césped y pared de roca con volumen (`src/game/terrain/paint.ts`).
+- 12 escenarios con tres planos de profundidad; pétalos, brasas o nieve se mueven con el viento del turno.
+- Explosiones, onomatopeyas, retroceso, reacciones y piloto despedido al caer su mobile.
+- Cinemática del disparo especial y cámara lenta antes de un impacto decisivo.
+- Interfaz nueva: placas de duelo con retrato y vida, viento y reloj al centro. Respeta «reducir movimiento».
+
+### Corregido
+
+- Los cráteres ya se borran del dibujo, no solo de la colisión.
+- El Acelerador de Iniciativa resta 70 de delay al cerrar el turno.
+- El aturdimiento suma 45 de delay; ralentización y aturdimiento de un turno ya no expiran antes de aplicarse.
+
+### Cambios de juego que conviene conocer
+
+- Los mobiles se ven más grandes: el piloto también recibe impactos y el cañón dispara desde más arriba. Las tablas de `CALIBRATION_TABLES.md` son anteriores a este cambio.
+- Los rivales empiezan mirando hacia el centro.
+
 ## Astral Awakening 0.1 · revisión jugable
 
 - Corrige ápice, perforación, viento fijo y desplazamiento sin exceder el límite.

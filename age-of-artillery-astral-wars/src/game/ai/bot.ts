@@ -2,7 +2,7 @@ import type { BattleMobile, BotDifficulty, ShotConfig } from '../types';
 import type { BattleSim } from '../combat/battle';
 import { simulateShot, MOBILE_RADIUS, MIN_POWER, MAX_POWER } from '../ballistics/engine';
 import { clamp, dist, gaussian } from '../math';
-import { effectiveProjectile, muzzleOf } from '../combat/projectile-utils';
+import { effectiveProjectile, muzzleOf, touchesMobile } from '../combat/projectile-utils';
 
 // Perfiles de dificultad: el error de puntería y la evalución estratégica cambian,
 // pero la física que usan los bots es exactamente la misma del motor.
@@ -45,7 +45,7 @@ function solveShot(
         field: sim.field,
         solid: (x, y) => sim.terrain.solidAt(x, y),
         mobileAt: (x, y, extra) => sim.mobiles.find((o) =>
-          o.alive && o.id !== m.id && dist(o.x,o.y,x,y) <= MOBILE_RADIUS+extra) ?? null,
+          o.alive && o.id !== m.id && touchesMobile(o,x,y,extra)) ?? null,
         collect: false,
         maxSteps: 1500,
       });

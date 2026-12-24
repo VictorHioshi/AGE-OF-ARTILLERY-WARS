@@ -31,7 +31,7 @@ export default function Pilots() {
                 className={`roster-card${p.id === focusId ? ' selected' : ''}${has ? '' : ' locked'}`}
                 onClick={() => setFocusId(p.id)}
               >
-                <PilotPortrait pilot={p} size={86} />
+                <PilotPortrait pilot={p} size={86} face />
                 <strong>{p.name}</strong>
                 <small style={{ color: RARITY_COLOR[p.rarity] }}>{p.rarity}</small>
               </button>

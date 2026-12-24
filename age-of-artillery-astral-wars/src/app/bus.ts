@@ -12,3 +12,12 @@ export function onBattleMessage(listener: Listener): () => void {
 export function pushBattleMessage(text: string): void {
   listeners.forEach((l) => l(text));
 }
+
+// Cinemática del disparo especial.
+export interface CutIn { mobileId: string; pilotId: string | null; shotName: string; ally: boolean }
+const cutInListeners = new Set<(c: CutIn) => void>();
+export function onCutIn(listener: (c: CutIn) => void): () => void {
+  cutInListeners.add(listener);
+  return () => { cutInListeners.delete(listener); };
+}
+export function pushCutIn(c: CutIn): void { cutInListeners.forEach((l) => l(c)); }

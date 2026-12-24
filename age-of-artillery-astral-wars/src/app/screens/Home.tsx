@@ -33,33 +33,18 @@ export default function Home() {
     <div className="home astral-menu">
       <section className="hero">
         <div className="hero-text">
-          <span className="lobby-kicker">AGE OF ARTILLERY</span>
           <h1>Astral <em>Wars</em></h1>
-          <p>Elige tu escuadrón. Lee el viento. Domina la arena.</p>
+          <p>Lee el viento, carga el tiro y derriba al rival.</p>
           <div className="hero-actions">
-            <button type="button" className="btn primary big" onClick={() => openMatch(false)}>Jugar contra bots</button>
-            <button type="button" className="btn" onClick={() => openMatch(true)}>Práctica</button>
+            <button type="button" className="btn primary big" onClick={() => openMatch(false)}>¡A combatir!</button>
+            <button type="button" className="btn big" onClick={() => openMatch(true)}>Práctica</button>
           </div>
         </div>
-        <div className="hero-art">
-          <div className="hero-aura" />
-          <svg className="lobby-orbit" viewBox="0 0 420 270" aria-hidden="true">
-            <defs><linearGradient id="lobby-rift" x1="0" y1="0" x2="1" y2="1">
-              <stop stopColor="#ac8aff" stopOpacity=".7"/><stop offset="1" stopColor="#6eeac6" stopOpacity=".14"/>
-            </linearGradient></defs>
-            <path d="M35 170 C80 67 286 24 380 95 C454 154 308 231 153 229 C47 229 18 200 35 170Z" fill="none" stroke="url(#lobby-rift)" strokeWidth="2"/>
-            <ellipse cx="220" cy="135" rx="145" ry="95" fill="none" stroke="#a9e4ff" strokeOpacity=".2" strokeDasharray="3 9"/>
-            <path d="M27 214L67 180L103 217L148 201L213 222L277 185L306 212L374 179L419 214V270H0V229Z" fill="#0c102b" fillOpacity=".75"/>
-            <path d="M45 106h10m-5-5v10m320 12h12m-6-6v12M303 53h8m-4-4v8" stroke="#fdd882" strokeWidth="2"/>
-            <circle cx="340" cy="46" r="17" fill="#f6bc73" fillOpacity=".2"/>
-          </svg>
-          <div className="lobby-pilot-art"><PilotPortrait pilot={pilot} size={180} /></div>
-          <div className="hero-mobile"><MobilePortrait mobile={mobile} size={242} /></div>
-          <div className="lobby-stage-ticket">
-            <span>ESCUADRÓN ACTIVO</span><strong>{mobile.name}</strong>
-            <small>{pilot?.name ?? 'Sin piloto'}</small>
-          </div>
-        </div>
+        <button type="button" className="hero-art" onClick={() => navigate('hangar')} aria-label={`Tu equipo: ${mobile.name} con ${pilot?.name ?? 'sin piloto'}. Abrir el hangar`}>
+          <span className="hero-pilot"><PilotPortrait pilot={pilot} size={270} mood="fierce" /></span>
+          <span className="hero-mobile"><MobilePortrait mobile={mobile} size={330} pilot={pilot} /></span>
+          <span className="hero-tag"><strong>{pilot?.name ?? 'Sin piloto'}</strong><small>{mobile.name}</small></span>
+        </button>
       </section>
       <nav className="astral-destinations" aria-label="Secciones de Astral Wars">
         {destinations.map(item => (
