@@ -81,7 +81,7 @@ export default function Combate() {
     // El texto del lienzo necesita la fuente ya cargada.
     void Promise.race([document.fonts?.load('900 32px Nunito', 'BOOM 62°') ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]).then(() => {
       if (dead) return;
-      game.current = new Phaser.Game({ type: Phaser.AUTO, parent: el, ...dims(), backgroundColor: '#4f63c4', scale: { mode: Phaser.Scale.NONE, zoom: 1 / dpr }, scene: [HdScene], antialias: true, input: { mouse: false, touch: false, keyboard: false }, banner: false });
+      game.current = new Phaser.Game({ type: Phaser.AUTO, parent: el, ...dims(), backgroundColor: '#4f63c4', scale: { mode: Phaser.Scale.NONE, zoom: 1 / dpr }, scene: [HdScene], antialias: true, loader: { imageLoadType: 'HTMLImageElement' }, input: { mouse: false, touch: false, keyboard: false }, banner: false });
     });
     const ro = new ResizeObserver(() => { const d = dims(); game.current?.scale.resize(d.width, d.height); });
     ro.observe(el);
