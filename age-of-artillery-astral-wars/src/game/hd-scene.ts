@@ -53,7 +53,7 @@ export class HdScene extends Phaser.Scene {
   private fanText!: Phaser.GameObjects.Text;
   private petals: Array<{ x: number; y: number; r: number; s: number; d: number; img?: Img }> = [];
   private look = LOOK.cielo;
-  private hold = 0; private clock = 0; private dots: Array<{ x: number; y: number }> = []; private dotKey = '';
+  private hold = 0; private clock = 0; private dots: Array<{ x: number; y: number }> = []; private dotKey = ''; private land: { x: number; y: number } | null = null;
   private cam = { x: ART.x + ART.w / 2, y: 0, z: 1 };
   private zoomed = 0; private focus: { x: number; y: number } | null = null;
 
@@ -335,7 +335,7 @@ export class HdScene extends Phaser.Scene {
     const band = (a0: number, a1: number, r0: number, r1: number) => { const pts: Phaser.Math.Vector2[] = []; for (let i = 0; i <= 18; i++) pts.push(at(a0 + ((a1 - a0) * i) / 18, r1)); for (let i = 18; i >= 0; i--) pts.push(at(a0 + ((a1 - a0) * i) / 18, r0)); return pts; };
     const { angleMin: lo, angleMax: hi, trueAngle: best } = m.config;
     const R = 92;
-    g.fillStyle(0x0c1a52, 0.42); g.fillPoints(band(lo, hi, 0, R), true);
+    g.fillStyle(0x0c1a52, 0.28); g.fillPoints(band(lo, hi, 0, R), true);
     g.fillStyle(0x3fe06a, 0.5); g.fillPoints(band(best[0], best[1], R - 26, R), true);
     g.lineStyle(5, 0x0a1030, 0.85); g.strokePoints(band(lo, hi, R, R + 0.1), false); g.lineStyle(2.4, 0x7fd8ff, 1); g.strokePoints(band(lo, hi, R, R + 0.1), false);
     for (let d = 10; d <= 80; d += 5) { const big = d % 10 === 0; const p = at(d, R - 2); const q = at(d, R - (big ? 13 : 7)); g.lineStyle(big ? 2 : 1.2, 0xe8f8ff, big ? 1 : 0.75); g.lineBetween(p.x, p.y, q.x, q.y); }
@@ -361,16 +361,25 @@ export class HdScene extends Phaser.Scene {
     const key = `${m.angle}|${m.power}|${m.x}|${m.y}|${dir}|${this.sim.previewShot}|${this.sim.turnIndex}`;
     if (key !== this.dotKey) {
       this.dotKey = key;
-      const all = this.sim.getManualAimGuide(false).reference?.points ?? [];
-      this.dots = []; let last: { x: number; y: number } | null = null;
-      for (const p of all) { if (last && Math.hypot(p.x - last.x, p.y - last.y) < 19) continue; this.dots.push(p); last = p; }
-      // Solo el comienzo del arco: acertar sigue dependiendo del jugador.
-      this.dots = this.dots.slice(4, 4 + Math.ceil(this.dots.length * 0.42));
+      const shot = this.sim.getManualAimGuide(false, true).reference;
+      const path = shot?.points ?? [];
+      // Puntos a distancia pareja, desde el cañón hasta donde caería sin viento.
+      this.dots = []; let left = 30;
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1]; const b = path[i]; const d = Math.hypot(b.x - a.x, b.y - a.y); let at = left;
+        while (at <= d) { this.dots.push({ x: a.x + ((b.x - a.x) * at) / d, y: a.y + ((b.y - a.y) * at) / d }); at += 17; }
+        left = at - d;
+      }
+      this.land = shot && shot.endReason !== 'out' ? shot.impact : null;
     }
-    this.dots.forEach((p, i) => {
-      const s = 2.7 * (1 - (i / this.dots.length) * 0.4); const alpha = 1 - (i / this.dots.length) * 0.6;
-      this.aimG.fillStyle(0xff9a14, alpha); this.aimG.fillCircle(p.x, p.y, s + 1.5); this.aimG.fillStyle(0xfff3c4, alpha); this.aimG.fillCircle(p.x, p.y, s);
-    });
+    for (const p of this.dots) { g.fillStyle(0x141024, 0.75); g.fillCircle(p.x, p.y, 4.4); g.fillStyle(0xffffff, 1); g.fillCircle(p.x, p.y, 3); }
+    if (this.land) {
+      const { x, y } = this.land; const r = 11 + Math.sin(this.clock * 6) * 1.2;
+      for (const [w, c] of [[5, 0x141024], [2.2, 0xffd23f]] as const) {
+        g.lineStyle(w, c, w > 3 ? 0.7 : 1); g.strokeCircle(x, y, r);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.lineBetween(x + dx * (r - 4), y + dy * (r - 4), x + dx * (r + 5), y + dy * (r + 5));
+      }
+    }
   }
 
   /** Posición del tirador para la fuerza y el ángulo actuales. */

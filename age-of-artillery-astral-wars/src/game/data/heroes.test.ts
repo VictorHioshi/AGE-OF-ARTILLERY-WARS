@@ -46,6 +46,16 @@ describe('Diseño HD', () => {
     if (sim.activeMobile() !== m) return;
     m.hp -= 200; sim.fire('s1'); expect(m.hp).toBe(m.maxHp - 175);
   });
+  it('la guía llega hasta donde cae el disparo cuando no hay viento', () => {
+    for (const h of HEROES) {
+      const sim = fight(h.id, 'tigre', 'hielo', 4); if (sim.activeMobile() !== sim.mobiles[0]) continue;
+      sim.setAngle(50); sim.setPower(55); sim.wind = { ...sim.wind, strength: 0 };
+      const end = sim.getManualAimGuide(false, true).reference!.impact!; sim.fire('s1');
+      let land: { x: number; y: number } | null = null;
+      for (let i = 0; i < 900 && !land; i++) { sim.step(1 / 60); for (const e of sim.drainEvents()) if (e.type === 'explosion') land ??= e; }
+      expect(Math.hypot(land!.x - end.x, land!.y - end.y)).toBeLessThan(6);
+    }
+  });
   it('las partidas entre bots terminan', () => {
     for (let i = 0; i < 18; i++) {
       const sim = fight(HEROES[i % 6].id, i % 6 === 5 ? BOSS.id : HEROES[(i + 2) % 6].id, HD_MAPS[i % 3].id, 100 + i, true);

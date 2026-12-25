@@ -1229,14 +1229,15 @@ export class BattleSim {
 
   get previewShot(): 's1' | 's2' | 'ss' { return this.previewShotId; }
 
-  getManualAimGuide(compareWind: boolean) {
+  /** `center`: en armas de varios tiros sigue el centro del abanico, no el primer proyectil. */
+  getManualAimGuide(compareWind: boolean, center = false) {
     return {
-      reference: this.getTrajectoryPreview('live', {strength:0,dir:0,gust:1}),
+      reference: this.getTrajectoryPreview('live', {strength:0,dir:0,gust:1}, center),
       withWind: compareWind && this.mode === 'training' ? this.getTrajectoryPreview('live') : null,
     };
   }
 
-  getTrajectoryPreview(mode: 'practice' | 'noWind' | 'compare' | 'live' = 'practice', practiceWind?: WindState): ShotSimulation | null {
+  getTrajectoryPreview(mode: 'practice' | 'noWind' | 'compare' | 'live' = 'practice', practiceWind?: WindState, center = false): ShotSimulation | null {
     const m = this.activeMobile();
     if (!m || m.isBot || !m.alive || this.phase !== 'aim' ||
         (mode === 'practice' && !this.previewEnabled) || (mode === 'compare' && this.mode !== 'training')) return null;
@@ -1244,7 +1245,7 @@ export class BattleSim {
     const config = effectiveProjectile(m, shot);
     if (mode === 'live' && this.previewShotId === 'ss' && m.charge < (shot.ss?.charge ?? 3)) return null;
     const angle = clamp(m.angle, m.config.angleMin, m.config.angleMax) -
-      (mode === 'live' ? ((shot.count ?? 1)-1)/2*(shot.spreadDeg ?? 0) : 0);
+      (mode === 'live' && !center ? ((shot.count ?? 1)-1)/2*(shot.spreadDeg ?? 0) : 0);
     const muzzle = muzzleOf(m,angle);
     return simulateShot({
       x: muzzle.x,

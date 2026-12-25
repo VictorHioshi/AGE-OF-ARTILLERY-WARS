@@ -7,6 +7,7 @@
 - Se ve toda la altura del escenario y los costados se alargan reflejando el borde (dibujo y colisión).
 - Arco de ángulo sobre el Mobile con zona ideal, ángulo anterior y aguja; regla de movimiento; tirador arrastrable (`aimTo`).
 - Controles nuevos en una fila, retratos con vida y carga SS, viento y turno en un solo medidor.
+- Guía de tiro completa, del cañón al punto de caída sin viento, con marca al final.
 - Flecha en el borde superior cuando el disparo sale de la pantalla.
 
 ## Contenido HD 2
