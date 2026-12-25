@@ -20,12 +20,12 @@ export default function Inicio() {
       <header className="hd-head">
         <h1 className="hd-title"><span>AGE OF ARTILLERY</span> <small>ASTRAL WARS</small></h1>
         <span className="hd-gold" aria-label={`Tienes ${s.profile.coins} de oro`}><i />{s.profile.coins}</span>
-        <button type="button" className="hd-shop" onClick={() => s.navigate('armario')}><img src={hd(`cara_${s.rider}_${s.outfit}`)} alt="" />Armario</button>
+        <button type="button" className="hd-shop" onClick={() => s.navigate('armario')}><img src={hd(`cara_${s.rider}_${s.outfit}`)} alt="" />Tienda</button>
       </header>
       <div className="hd-picks">
         {HEROES.map((h) => (
           <button type="button" key={h.id} className="hd-pick" aria-pressed={hero.id === h.id} onClick={() => s.setHero(h.id)}>
-            <HeroView id={h.id} rider={`${s.rider}_${s.outfit}`} size={0.8} />
+            <HeroView id={h.id} rider={`${s.rider}_${s.outfit}`} size={0.8} live={hero.id === h.id} walk avatar={hero.id === h.id ? s.avatar : {}} />
             <strong>{h.name}</strong><em>{h.role}</em>
           </button>
         ))}

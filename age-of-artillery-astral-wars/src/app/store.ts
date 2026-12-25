@@ -1,3 +1,4 @@
+import { PIECES, type Avatar, type Slot as PieceSlot } from '../game/data/avatars';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { BotDifficulty, OwnedPilot } from '../game/types';
@@ -64,6 +65,10 @@ interface GameStore {
   rider: Rider;
   outfit: string;
   ownedOutfits: string[];
+  avatar: Avatar;
+  ownedPieces: string[];
+  /** Oro de apertura de la tienda ya entregado. */
+  shopGift: boolean;
   hdMap: string;
   hdMode: 'duelo' | 'jefe';
   battleConfig: BattleConfig;
@@ -87,6 +92,8 @@ interface GameStore {
   setPlayerName: (name: string) => void;
   setHd: (patch: Partial<Pick<GameStore, 'rider' | 'hdMap' | 'hdMode'>>) => void;
   wearOutfit: (id: string) => boolean;
+  wearPiece: (id: string) => boolean;
+  removePiece: (slot: PieceSlot) => void;
   setLoadout: (items: string[]) => void;
   addXp: (n: number) => void;
   addCoins: (n: number) => void;
@@ -106,7 +113,8 @@ export function levelForXp(xp: number): number {
   return Math.min(50, Math.floor(xp / 500) + 1);
 }
 
-const defaultProfile: ProfileState = { name: 'Piloto Astral', xp: 0, coins: 400, gems: 600 };
+const SHOP_GIFT = 1500;
+const defaultProfile: ProfileState = { name: 'Piloto Astral', xp: 0, coins: 400 + SHOP_GIFT, gems: 600 };
 const defaultOwned: OwnedPilot[] = STARTER_PILOT_IDS.map(id => ({ id, affinity:1, count:1 }));
 const defaultBattle: BattleConfig = {mapId:CLASSIC_MAP_ID, mode:'1v1', difficulty:'normal', windMode:'map', fieldEffects:true, guideWithWind:false};
 const defaultSettings: SettingsState = { quality: 'high', trajectoryHelp: true };
@@ -126,6 +134,9 @@ export const useGame = create<GameStore>()(
       rider: 'm',
       outfit: 'base',
       ownedOutfits: ['base'],
+      avatar: {},
+      ownedPieces: [],
+      shopGift: true,
       hdMap: 'azar',
       hdMode: 'duelo',
       battleConfig: {...defaultBattle},
@@ -176,6 +187,17 @@ export const useGame = create<GameStore>()(
         set({ outfit: id, ownedOutfits: [...s.ownedOutfits, id], profile: { ...s.profile, coins: s.profile.coins - item.price } });
         return true;
       },
+      // Igual con las piezas del avatar: se ponen, y si no son suyas, se compran.
+      wearPiece: (id) => {
+        const s = get(); const item = PIECES.find((p) => p.id === id);
+        if (!item) return false;
+        const avatar = { ...s.avatar, [item.slot]: id };
+        if (s.ownedPieces.includes(id)) { set({ avatar }); return true; }
+        if (s.profile.coins < item.price) return false;
+        set({ avatar, ownedPieces: [...s.ownedPieces, id], profile: { ...s.profile, coins: s.profile.coins - item.price } });
+        return true;
+      },
+      removePiece: (slot) => set((s) => ({ avatar: { ...s.avatar, [slot]: null } })),
       setLoadout: (items) => {
         const valid = items.filter((id) => ITEMS.some((i) => i.id === id)).slice(0, 2);
         set({ loadout: valid });
@@ -309,7 +331,9 @@ export const useGame = create<GameStore>()(
         if (!previous) return current;
         const owned = previous.ownedPilots ?? [];
         const added = defaultOwned.filter(p => !owned.some(v => v.id === p.id));
+        const gift = previous.shopGift ? 0 : SHOP_GIFT;
         return {...current,...previous,
+          shopGift: true, profile: {...current.profile,...previous.profile, coins:(previous.profile?.coins ?? 0)+gift},
           battleConfig:{...defaultBattle,...previous.battleConfig},
           ownedPilots:[...owned,...added],
           equip: {...DEFAULT_EQUIP,...previous.equip},
@@ -327,6 +351,9 @@ export const useGame = create<GameStore>()(
         rider: state.rider,
         outfit: state.outfit,
         ownedOutfits: state.ownedOutfits,
+        avatar: state.avatar,
+        ownedPieces: state.ownedPieces,
+        shopGift: state.shopGift,
         hdMap: state.hdMap,
         hdMode: state.hdMode,
         battleConfig: state.battleConfig,

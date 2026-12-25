@@ -6,7 +6,9 @@ import { bridge } from '../../game/bridge';
 import { hd } from '../../game/hd-art';
 import { BOSS, HD_MAPS, HERO_ART, HEROES, WEAPON_ICONS } from '../../game/data/heroes';
 import { OUTFITS, RIDERS } from '../../game/data/outfits';
-import { windDirectionLabel } from '../../game/weather/wind';
+import { PIECES, SLOTS, withAvatar, type Avatar } from '../../game/data/avatars';
+import { windDirectionLabel, windEffect } from '../../game/weather/wind';
+import { effectiveProjectile } from '../../game/combat/projectile-utils';
 import { useGame } from '../store';
 import { onBattleMessage, onCutIn, type CutIn } from '../bus';
 import Stage, { useStage } from './Stage';
@@ -53,6 +55,7 @@ export default function Combate() {
   const [shot, setShot] = useState<ShotKey>('s1');
   const [lines, setLines] = useState<Line[]>([]);
   const [paused, setPaused] = useState(false);
+  const [airHelp, setAirHelp] = useState(false);
   const [cut, setCut] = useState<CutIn | null>(null);
   const talk = useRef(0); const lineId = useRef(0); const repeat = useRef(0); const granted = useRef(false); const shotRef = useRef<ShotKey>('s1');
   shotRef.current = shot;
@@ -80,8 +83,13 @@ export default function Combate() {
     sim.previewEnabled = st.settings.trajectoryHelp;
     bridge.names = { [sim.mobiles[0].id]: st.playerName.trim() || 'Piloto', [sim.mobiles[1].id]: HERO_ART[rival.id].pilot || foe.name };
     bridge.riders = { [sim.mobiles[0].id]: `${st.rider}_${st.outfit}`, [sim.mobiles[1].id]: `${foe.id}_${one(OUTFITS).id}` };
+    // El rival luce piezas al azar, sin mejoras; las tuyas sí cuentan.
+    const deco: Avatar = {};
+    if (!boss) for (const { id } of SLOTS) if (Math.random() < 0.55) deco[id] = one(PIECES.filter((p) => p.slot === id)).id;
+    bridge.avatars = { [sim.mobiles[0].id]: st.avatar, [sim.mobiles[1].id]: deco };
+    const mine = sim.mobiles[0]; mine.config = withAvatar(mine.config, st.avatar); mine.hp = mine.maxHp = mine.config.hp; mine.moveLeft = mine.config.moveRange;
     bridge.sim = sim; bridge.paused = false; granted.current = false;
-    setPaused(false); setShot('s1'); setLines([]); setCut(null);
+    setPaused(false); setAirHelp(false); setShot('s1'); setLines([]); setCut(null);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const dims = () => ({ width: Math.max(320, Math.round(el.clientWidth * dpr)), height: Math.max(180, Math.round(el.clientHeight * dpr)) });
     let dead = false;
@@ -158,6 +166,8 @@ export default function Combate() {
   const [me, foe] = bridge.sim?.mobiles ?? [];
   const face = (m: typeof me) => hd(`cara_${HERO_ART[m.config.id].saddle ? bridge.riders[m.id] : m.config.id}`);
   const icons = me ? WEAPON_ICONS[me.config.id] : null;
+  const air = (v: boolean) => { setAirHelp(v); pause(v); };
+  const side = wind && me ? windEffect(wind, me.facing, hud!.angle, hud!.power, effectiveProjectile(me, me.config.shots[shot]).windSensitivity) : null;
   const ready = !!hud && hud.charge >= hud.need;
 
   return (
@@ -173,7 +183,7 @@ export default function Combate() {
               <span className="ss" aria-label={`Especial ${Math.min(charge, need)} de ${need}`}>S{Array.from({ length: need }, (_, k) => <i key={k} className={charge > k ? 'on' : ''} />)}</span></div>
           </div>); })}
 
-        <div className="gb-wind" role="img" aria-label={wind!.strength ? `Viento ${wind!.strength} hacia el ${windDirectionLabel(wind!.dir)}` : 'Sin viento'}>
+        <button type="button" className="gb-wind" onClick={() => air(true)} aria-label={`${wind!.strength ? `Viento ${wind!.strength} hacia el ${windDirectionLabel(wind!.dir)}, ${side!.word}` : 'Sin viento'}. Cómo funciona`}>
           <small>TURNO {Math.max(1, hud.turn)}</small>
           <svg viewBox="-50 -50 100 100">
             <defs><radialGradient id="gbw" cy=".32"><stop offset="0" stopColor="#4a63c8" /><stop offset=".62" stopColor="#18225c" /><stop offset="1" stopColor="#0b1036" /></radialGradient></defs>
@@ -182,7 +192,8 @@ export default function Combate() {
           </svg>
           <strong>{wind!.strength}</strong>
           <span className={hud.can && hud.time <= 8 ? 'low' : ''}>{hud.can ? `${Math.ceil(hud.time)} s` : hud.phase === 'aim' ? 'Rival' : '···'}</span>
-        </div>
+          <em className={side!.tone}>{side!.word}</em>
+        </button>
 
         <div className="hd-chat" aria-live="polite">{lines.map((l) => <p key={l.id} className={l.team === 0 ? 'ally' : 'foe'}><b>{l.who}</b><span>: {l.text}</span></p>)}</div>
 
@@ -225,13 +236,25 @@ export default function Combate() {
 
         {cut && <div className={`hd-cut ${cut.ally ? 'ally' : 'foe'}`}><img className={cut.pilotId ? 'rider' : ''} src={hd(cut.pilotId ? `piloto_${cut.pilotId}` : `${cut.mobileId}_cuerpo`)} alt="" /><strong>{cut.shotName}</strong></div>}
 
-        {(paused || over) && <div className="hd-veil"><section className="hd-panel" role="dialog" aria-label={over ? 'Resultado' : 'Pausa'}>
+        {airHelp && !over && <div className="hd-veil"><section className="hd-panel wide" role="dialog" aria-label="Cómo funciona el viento">
+          <h2>EL VIENTO</h2>
+          <p className="now">Ahora: <b className={side!.tone}>{wind!.strength} · {side!.word}</b>. {side!.tip}</p>
+          <ul>
+            <li><b>La flecha</b> señala hacia dónde empuja y <b>el número</b> cuánto. Cambia en cada turno.</li>
+            <li><b>A favor</b> (hacia el rival): llega más lejos, baja la fuerza. <b>En contra</b>: se queda corto, súbela.</li>
+            <li><b>Hacia arriba</b> flota y alarga el tiro. <b>Hacia abajo</b> lo hace caer antes.</li>
+            <li><b>Los tiros altos</b> pasan más tiempo en el aire: el viento los mueve más. Con viento fuerte, tira más bajo.</li>
+            <li><b>La línea de puntos no cuenta el viento</b>: marca dónde caería con viento 0. Por cada punto de viento de lado, corrige cerca de 1 de fuerza a 50°, 1 y medio a 60° y 2 y medio a 70°.</li>
+          </ul>
+          <button type="button" onClick={() => air(false)}>Entendido</button>
+        </section></div>}
+        {((paused && !airHelp) || over) && <div className="hd-veil"><section className="hd-panel" role="dialog" aria-label={over ? 'Resultado' : 'Pausa'}>
           <h2 className={over ? (hud.winner === 0 ? 'win' : 'lose') : ''}>{over ? (hud.winner === 0 ? '¡VICTORIA!' : hud.winner === null ? 'EMPATE' : 'DERROTA') : 'PAUSA'}</h2>
           {over && <p className="gain">+{hud.winner === 0 ? (useGame.getState().hdMode === 'jefe' ? 400 : 120) : 40} de oro</p>}
           {!over && <button type="button" onClick={() => pause(false)}>Continuar</button>}
           {!over && <button type="button" aria-pressed={help} onClick={() => { updateSettings({ trajectoryHelp: !help }); if (bridge.sim) bridge.sim.previewEnabled = !help; }}>Guía de tiro: {help ? 'sí' : 'no'}</button>}
           <button type="button" onClick={() => startBattle()}>{over ? 'Revancha' : 'Reiniciar'}</button>
-          {over && <button type="button" onClick={() => navigate('armario')}>Ir al armario</button>}
+          {over && <button type="button" onClick={() => navigate('armario')}>Ir a la tienda</button>}
           <button type="button" onClick={() => navigate('home')}>Salir al inicio</button>
         </section></div>}
       </>}

@@ -71,7 +71,7 @@ const RAW: MobileConfig[] = [
   {
     id: 'tigre', name: 'TIGRE ASTRAL', title: 'Bestia de asalto lunar', role: 'Equilibrado', element: 'holy',
     lore: 'Un tigre mecánico con núcleo azul y cañón largo.',
-    hp: 1000, armor: 20, shieldMax: 0, moveSpeed: 82, moveRange: 150,
+    hp: 1000, armor: 20, shieldMax: 0, moveSpeed: 94, moveRange: 210,
     weaponMount: mount('tigre'),
     hit: [{ x: -28, y: -22, r: 42 }, { x: 44, y: -18, r: 42 }, { x: 88, y: -34, r: 24 }, { x: 8, y: -102, r: 36 }],
     angleMin: 5, angleMax: 82, trueAngle: [50, 65], trueBonus: { crit: 0.05, damage: 0.08 }, windAffinity: 1,
@@ -86,7 +86,7 @@ const RAW: MobileConfig[] = [
   {
     id: 'dragon', name: 'DRAGÓN CARMESÍ', title: 'Tanque alado de fuego', role: 'Ofensivo', element: 'fire',
     lore: 'Un dragón acorazado sobre ruedas, con alas de guerra.',
-    hp: 1000, armor: 20, shieldMax: 0, moveSpeed: 74, moveRange: 135,
+    hp: 1000, armor: 20, shieldMax: 0, moveSpeed: 85, moveRange: 190,
     weaponMount: mount('dragon'),
     hit: [{ x: -34, y: -18, r: 42 }, { x: 34, y: -18, r: 40 }, { x: 70, y: -36, r: 24 }, { x: -4, y: -88, r: 34 }],
     angleMin: 5, angleMax: 82, trueAngle: [45, 60], trueBonus: { crit: 0.06, damage: 0.08 }, windAffinity: 1,
@@ -101,7 +101,7 @@ const RAW: MobileConfig[] = [
   {
     id: 'tortuga', name: 'TORTUGA TITÁN', title: 'Castillo andante', role: 'Tanque', element: 'physical',
     lore: 'Aguanta más que nadie y rompe el suelo, pero camina poco.',
-    hp: 1190, armor: 27, shieldMax: 0, moveSpeed: 52, moveRange: 90,
+    hp: 1190, armor: 27, shieldMax: 0, moveSpeed: 60, moveRange: 125,
     weaponMount: mount('tortuga'),
     hit: [{ x: -22, y: -46, r: 62 }, { x: 70, y: -34, r: 42 }, { x: -30, y: -112, r: 40 }, { x: 20, y: -152, r: 36 }],
     angleMin: 5, angleMax: 82, trueAngle: [50, 65], trueBonus: { crit: 0.04, damage: 0.08 }, windAffinity: 0.85,
@@ -116,7 +116,7 @@ const RAW: MobileConfig[] = [
   {
     id: 'escorpion', name: 'ESCORPIÓN TÓXICO', title: 'Cazador del pantano', role: 'Veneno', element: 'poison',
     lore: 'Pega menos de golpe, pero su veneno sigue quitando vida cada turno.',
-    hp: 1000, armor: 18, shieldMax: 0, moveSpeed: 88, moveRange: 160,
+    hp: 1000, armor: 18, shieldMax: 0, moveSpeed: 101, moveRange: 225,
     weaponMount: mount('escorpion'),
     hit: [{ x: -14, y: -30, r: 52 }, { x: 74, y: -22, r: 42 }, { x: 8, y: -114, r: 36 }],
     angleMin: 5, angleMax: 82, trueAngle: [45, 62], trueBonus: { crit: 0.05, damage: 0.08 }, windAffinity: 1,
@@ -131,7 +131,7 @@ const RAW: MobileConfig[] = [
   {
     id: 'rinoceronte', name: 'RINO TRUENO', title: 'Embestida eléctrica', role: 'Golpe fuerte', element: 'electric',
     lore: 'Llama rayos del cielo. Sus disparos rápidos son fáciles de apuntar.',
-    hp: 1050, armor: 24, shieldMax: 0, moveSpeed: 80, moveRange: 145,
+    hp: 1050, armor: 24, shieldMax: 0, moveSpeed: 92, moveRange: 205,
     weaponMount: mount('rinoceronte'),
     hit: [{ x: -44, y: -40, r: 48 }, { x: 44, y: -44, r: 48 }, { x: 98, y: -58, r: 24 }, { x: -16, y: -122, r: 36 }],
     angleMin: 5, angleMax: 82, trueAngle: [40, 58], trueBonus: { crit: 0.06, damage: 0.08 }, windAffinity: 1,
@@ -146,7 +146,7 @@ const RAW: MobileConfig[] = [
   {
     id: 'ciervo', name: 'CIERVO CELESTE', title: 'Guardián del bosque', role: 'Apoyo', element: 'holy',
     lore: 'Se cura y se cubre con escudos mientras ataca.',
-    hp: 980, armor: 18, shieldMax: 0, moveSpeed: 92, moveRange: 165,
+    hp: 980, armor: 18, shieldMax: 0, moveSpeed: 106, moveRange: 230,
     weaponMount: mount('ciervo'),
     hit: [{ x: -18, y: -44, r: 48 }, { x: 52, y: -70, r: 38 }, { x: 74, y: -130, r: 28 }, { x: -8, y: -116, r: 36 }],
     angleMin: 5, angleMax: 82, trueAngle: [50, 66], trueBonus: { crit: 0.05, damage: 0.08 }, windAffinity: 1,

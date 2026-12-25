@@ -4,6 +4,8 @@ import type { BattleSim } from './combat/battle';
 import { bridge } from './bridge';
 import { ART, scaleOf } from './data/heroes';
 import { HERO_ART, RIDER_ART } from './data/hero-art';
+import { FRAMES, SLOTS, spotOf } from './data/avatars';
+import { RIG, WHEELS, legKind, pose, type RigPart } from './data/hero-rig';
 import { hd } from './hd-art';
 import { degToRad } from './math';
 import { weaponMount } from './combat/projectile-utils';
@@ -14,6 +16,7 @@ type Gfx = Phaser.GameObjects.Graphics;
 interface View {
   box: Phaser.GameObjects.Container; body: Img; gun: Img | null; rider: Img | null; core: Img; muzzle: Img; shadow: Phaser.GameObjects.Ellipse;
   plate: Phaser.GameObjects.Container; hp: Gfx; shown: number; mark: Gfx; recoil: number; hurt: number; walk: number; lastX: number; tilt: number; alive: boolean; seed: number;
+  parts: Array<{ p: RigPart; img: Img }>; wheel: Gfx | null; step: number; pet: { img: Phaser.GameObjects.Sprite; x: number; y: number } | null;
 }
 interface Puff { x: number; y: number; vx: number; vy: number; r: number; age: number; life: number; tone: number[] }
 interface Chip { x: number; y: number; vx: number; vy: number; rot: number; spin: number; size: number; age: number; life: number; color: number }
@@ -31,10 +34,10 @@ const TONES: Partial<Record<VfxKind, number[]>> = {
 };
 const toneOf = (v: VfxKind) => TONES[v] ?? TONES.fire!;
 /** Colores del borde de los cráteres y de los trozos que saltan, por mapa. */
-const LOOK: Record<string, { rim: string; burn: string; chips: number[]; sky: string }> = {
-  cielo: { rim: '#a8674a', burn: '74,38,38', chips: [0x9a5f48, 0x5a3a3e, 0x9fb83a], sky: '#4f63c4' },
-  volcan: { rim: '#ff8a2a', burn: '120,26,8', chips: [0x4a3634, 0x2c2024, 0xff7a1c], sky: '#5a2a3c' },
-  hielo: { rim: '#d8f6ff', burn: '24,62,128', chips: [0x8fd4f5, 0x3f7fc4, 0xf2fbff], sky: '#3c74c8' },
+const LOOK: Record<string, { rim: string; burn: string; chips: number[]; dust: number[]; sky: string }> = {
+  cielo: { rim: '#a8674a', burn: '74,38,38', chips: [0x9a5f48, 0x5a3a3e, 0x9fb83a], dust: [0xb98a68, 0xe2c4a0, 0xf6e6cc, 0x8a6a5c], sky: '#4f63c4' },
+  volcan: { rim: '#ff8a2a', burn: '120,26,8', chips: [0x4a3634, 0x2c2024, 0xff7a1c], dust: [0x6a5450, 0x9a807a, 0xc8aca0, 0x4a3a3a], sky: '#5a2a3c' },
+  hielo: { rim: '#d8f6ff', burn: '24,62,128', chips: [0x8fd4f5, 0x3f7fc4, 0xf2fbff], dust: [0xa8d8f4, 0xd8f2ff, 0xffffff, 0x86b4dc], sky: '#3c74c8' },
 };
 /** Animaciones pintadas: 24 cuadros de 320×240. */
 const FX = ['explosion', 'ss', 'rayo', 'veneno', 'escudo', 'cura'] as const;
@@ -68,13 +71,21 @@ export class HdScene extends Phaser.Scene {
     const names = new Set<string>();
     for (const m of sim.mobiles) {
       const a = HERO_ART[m.config.id]; const r = bridge.riders[m.id];
-      names.add(`${m.config.id}_cuerpo`); if (a.gun) names.add(`${m.config.id}_canon`);
+      const id = m.config.id;
+      if (RIG[id]) { names.add(`${id}_tronco`); for (const p of RIG[id]) names.add(`${id}_${p.k}`); } else names.add(`${id}_cuerpo`);
+      if (a.gun) names.add(`${m.config.id}_canon`);
       if (a.saddle) { names.add(`piloto_${r}`); names.add(`cara_${r}`); } else names.add(`cara_${m.config.id}`);
     }
     for (const n of names) this.load.image(n, hd(n));
+    for (const id of this.worn()) this.load.spritesheet(id, hd(id), { frameWidth: 240, frameHeight: 240 });
     for (const f of FX) this.load.spritesheet(`fx_${f}`, hd(`fx_${f}`), { frameWidth: 320, frameHeight: 240 });
     const amb = sim.map.id === 'volcan' ? 'amb_brasas' : sim.map.id === 'hielo' ? 'amb_nieve' : null;
     if (amb) this.load.spritesheet('mota', hd(amb), { frameWidth: 64, frameHeight: 64 });
+  }
+
+  /** Piezas de avatar que aparecen en esta partida. */
+  private worn(): string[] {
+    return [...new Set(Object.values(bridge.avatars).flatMap((a) => SLOTS.map((s) => a[s.id])).filter((x): x is string => !!x))];
   }
 
   create(): void {
@@ -83,6 +94,7 @@ export class HdScene extends Phaser.Scene {
     this.look = LOOK[this.sim.map.id] ?? LOOK.cielo;
     this.cameras.main.setBackgroundColor(this.look.sky);
     for (const f of FX) this.anims.create({ key: f, frames: this.anims.generateFrameNumbers(`fx_${f}`, { start: 0, end: 23 }), duration: f === 'ss' ? 1500 : f === 'escudo' || f === 'cura' ? 1300 : 1050 });
+    for (const id of this.worn()) this.anims.create({ key: id, frames: this.anims.generateFrameNumbers(id, { start: 0, end: FRAMES - 1 }), duration: id === 'aura_runas' ? 2400 : 1100, repeat: -1 });
     this.add.image(ART.x, ART.y, 'fondo').setOrigin(0).setDisplaySize(ART.w, ART.h).setDepth(0);
     this.sides(ART.x, WORLD_W - ART.x - ART.w);
     const glow = this.textures.createCanvas('luz', 128, 128)!;
@@ -146,8 +158,8 @@ export class HdScene extends Phaser.Scene {
 
   private addMobile(m: BattleMobile): void {
     const a = HERO_ART[m.config.id];
-    const who = bridge.riders[m.id];
-    const body = this.add.image(a.body[0], a.body[1], `${m.config.id}_cuerpo`).setOrigin(0).setDisplaySize(a.body[2], a.body[3]);
+    const who = bridge.riders[m.id]; const rig = RIG[m.config.id];
+    const body = this.add.image(a.body[0], a.body[1], `${m.config.id}_${rig ? 'tronco' : 'cuerpo'}`).setOrigin(0).setDisplaySize(a.body[2], a.body[3]);
     const [px, py] = a.pivot;
     const gun = a.gun ? this.add.image(px, py, `${m.config.id}_canon`).setOrigin(a.gun[2], a.gun[3]).setDisplaySize(a.gun[0], a.gun[1]) : null;
     const seat = RIDER_ART[who?.[0] === 'h' ? 'h' : 'm'];
@@ -156,7 +168,24 @@ export class HdScene extends Phaser.Scene {
     const core = this.light(cx, cy, 44, m.config.colors.glow, 0.5);
     const muzzle = this.light(px, py, 30, 0xffc04a, 0.6);
     const shadow = this.add.ellipse(m.x, m.y + 24, Math.min(250, a.body[2] * 0.8) * scaleOf(m.config.id), 10, 0x140c20, 0.34).setDepth(7);
-    const box = this.add.container(m.x, m.y + 24, (rider ? [body, core, gun!, muzzle, rider] : gun ? [gun, muzzle, body, core] : [body, core, muzzle])).setDepth(10);
+    const parts = (rig ?? []).map((p) => ({ p, img: this.add.image(p.pivot[0], p.pivot[1], `${m.config.id}_${p.k}`).setOrigin((p.pivot[0] - p.box[0]) / p.box[2], (p.pivot[1] - p.box[1]) / p.box[3]).setDisplaySize(p.box[2], p.box[3]) }));
+    const rear = parts.filter((x) => !x.p.front).map((x) => x.img); const near = parts.filter((x) => x.p.front).map((x) => x.img);
+    const w = WHEELS[m.config.id]; let wheel: Gfx | null = null;
+    if (w) {
+      wheel = this.add.graphics().setPosition(w[0], w[1]);
+      for (let i = 0; i < 3; i++) { wheel.lineStyle(2.4, 0xffffff, 0.75); wheel.beginPath(); wheel.arc(0, 0, w[2], i * 2.094, i * 2.094 + 0.85); wheel.strokePath(); }
+    }
+    // Avatar: aura y bandera al fondo, alas a la espalda del piloto, cabeza y mascota delante.
+    const worn = bridge.avatars[m.id] ?? {}; const fx: Partial<Record<string, Phaser.GameObjects.Sprite>> = {};
+    for (const { id: slot } of SLOTS) {
+      const id = worn[slot]; if (!id) continue;
+      const s = spotOf(m.config.id, who ?? '', id);
+      fx[slot] = this.add.sprite(s.x, s.y, id).setDisplaySize(s.size, s.size).setFlipX(!!s.flip); fx[slot]!.play({ key: id, startFrame: Math.floor(Math.random() * FRAMES) });
+    }
+    const ok = <T,>(l: Array<T | null | undefined>) => l.filter((x): x is T => !!x);
+    const box = this.add.container(m.x, m.y + 24, ok<Phaser.GameObjects.GameObject>(rider
+      ? [fx.aura, fx.bandera, ...rear, body, wheel, core, ...near, gun, muzzle, fx.alas, rider, fx.cabeza, fx.mascota]
+      : [fx.aura, fx.bandera, fx.alas, ...rear, gun, ...(gun ? [muzzle] : []), body, wheel, core, ...near, ...(gun ? [] : [muzzle]), fx.cabeza, fx.mascota])).setDepth(10);
 
     const ally = m.team === 0;
     const name = this.label(-35, -11, bridge.names[m.id] ?? a.pilot, '#ffffff', 12.5, 2.4).setOrigin(0, 0.5);
@@ -167,7 +196,7 @@ export class HdScene extends Phaser.Scene {
     const hp = this.add.graphics();
     const plate = this.add.container(m.x, m.y, [back, name, hp]).setDepth(12);
     const mark = this.add.graphics().setDepth(13);
-    this.views.set(m.id, { box, body, gun, rider, core, muzzle, shadow, plate, hp, shown: m.hp, mark, recoil: 0, hurt: 0, walk: 0, lastX: m.x, tilt: 0, alive: true, seed: m.x });
+    this.views.set(m.id, { box, body, gun, rider, core, muzzle, shadow, plate, hp, shown: m.hp, mark, recoil: 0, hurt: 0, walk: 0, lastX: m.x, tilt: 0, alive: true, seed: m.x, parts, wheel, step: 0, pet: fx.mascota ? { img: fx.mascota, x: fx.mascota.x, y: fx.mascota.y } : null });
   }
 
   /** Recorta el cráter en el dibujo, con tierra quemada y borde de tinta. */
@@ -236,17 +265,26 @@ export class HdScene extends Phaser.Scene {
         continue;
       }
       v.recoil = Math.max(0, v.recoil - dt * 3.2); v.hurt = Math.max(0, v.hurt - dt * 1.4);
-      const moving = Math.abs(m.x - v.lastX) > 0.05 && m.onGround; v.lastX = m.x;
+      const gone = Math.abs(m.x - v.lastX); const moving = gone > 0.05 && m.onGround; v.lastX = m.x;
       v.walk += ((moving ? 1 : 0) - v.walk) * Math.min(1, dt * 9);
       const S = scaleOf(m.config.id);
+      // Un paso completo por cada zancada recorrida; al apoyar levanta polvo.
+      const before = Math.floor(v.step * 2); if (moving) v.step += gone / (92 * S);
+      if (moving && Math.floor(v.step * 2) !== before) for (let i = 0; i < 4; i++) this.puffs.push({ x: m.x - m.facing * (10 + Math.random() * 34), y: m.y + 21, vx: -m.facing * (20 + Math.random() * 50), vy: -14 - Math.random() * 26, r: 2 + Math.random() * 3.2, age: -Math.random() * 0.06, life: 0.4 + Math.random() * 0.3, tone: this.look.dust });
+      for (const { p, img } of v.parts) {
+        const q = pose(p, v.step, v.walk, t + v.seed, v.recoil);
+        img.setPosition(p.pivot[0], p.pivot[1] - q.lift).setRotation(degToRad(q.a));
+      }
+      if (v.wheel) v.wheel.setRotation(v.step * 2.6 + t * 0.25);
+      if (v.pet) v.pet.img.setPosition(v.pet.x + Math.sin(t * 1.3 + v.seed) * 7 - v.walk * 14, v.pet.y + Math.sin(t * 2.1 + v.seed) * 8);
       const l = this.sim.terrain.groundBelow(m.x - 26, m.y - 20); const r = this.sim.terrain.groundBelow(m.x + 26, m.y - 20);
       const want = l !== null && r !== null && m.onGround ? Phaser.Math.Clamp(Math.atan2(r - l, 52), -0.32, 0.32) : 0;
       v.tilt += (want - v.tilt) * Math.min(1, dt * 7);
       const breath = Math.sin(t * 2.6 + v.seed);
       const shake = v.hurt > 0.5 ? Math.sin(t * 85) * 5 * (v.hurt - 0.4) : 0;
-      v.box.setPosition(m.x + shake - m.facing * v.recoil * 9, m.y + 24 - Math.abs(Math.sin(t * 11)) * 4 * v.walk);
+      v.box.setPosition(m.x + shake - m.facing * v.recoil * 9, m.y + 24 - Math.abs(Math.sin(v.step * Math.PI * 2)) * 2.6 * v.walk);
       v.box.setScale(S * m.facing * (1 - breath * 0.006), S * (1 + breath * 0.012 - v.recoil * 0.05));
-      v.box.setRotation(v.tilt - m.facing * v.recoil * 0.1 + Math.sin(t * 11) * 0.03 * v.walk);
+      v.box.setRotation(v.tilt - m.facing * v.recoil * 0.1 + Math.sin(v.step * Math.PI * 2) * 0.022 * v.walk);
       v.shadow.setPosition(m.x, m.y + 25).setRotation(v.tilt).setVisible(m.onGround);
       const rad = degToRad(m.angle);
       const back = v.recoil * 9;
@@ -257,8 +295,8 @@ export class HdScene extends Phaser.Scene {
       v.muzzle.setPosition(gx + Math.cos(rad) * (art.len - 6), gy - Math.sin(rad) * (art.len - 6)).setAlpha(0.35 + 0.25 * Math.sin(t * 5) + v.recoil * 0.4);
       const ready = m.charge >= (m.config.shots.ss.ss?.charge ?? 3);
       v.core.setAlpha(0.4 + 0.22 * Math.sin(t * (ready ? 9 : 3))).setScale(ready ? 1.25 : 0.7);
-      for (const o of [v.body, v.gun, v.rider]) if (!o) continue; else if (v.hurt > 0.88) o.setTintFill(0xffffff); else o.clearTint();
-      const head = m.y + 24 - art.top * S;
+      for (const o of [v.body, v.gun, v.rider, ...v.parts.map((x) => x.img)]) if (!o) continue; else if (v.hurt > 0.88) o.setTintFill(0xffffff); else o.clearTint();
+      const tall = bridge.avatars[m.id]; const head = m.y + 24 - art.top * S - (tall?.alas || tall?.bandera || tall?.aura || tall?.cabeza ? 24 : 0);
       // Al apuntar, la placa se corre hacia atrás para dejar libre el arco.
       const aside = m === active && this.sim.phase === 'aim' && !m.isBot ? -m.facing * 52 : 0;
       v.plate.x += (m.x + aside - v.plate.x) * Math.min(1, dt * 12); v.plate.y = head - 14;

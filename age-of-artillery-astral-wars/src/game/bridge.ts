@@ -1,4 +1,5 @@
 import type { Equip } from './data/cosmetics';
+import type { Avatar } from './data/avatars';
 import type { BattleSim } from './combat/battle';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
@@ -13,6 +14,7 @@ export const bridge = {
   names: {} as Record<string, string>,
   /** Piloto con su ropa (por ejemplo «h_ninja») de cada Mobile con silla libre. */
   riders: {} as Record<string, string>,
+  avatars: {} as Record<string, Avatar>,
   followCamera: false,
   touchAim: false,
   aimGrid: false,

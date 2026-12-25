@@ -1,5 +1,12 @@
 # Changelog
 
+## Mobiles articulados y tienda de avatares
+
+- Patas, garras, colas, alas y pinzas separadas del dibujo (`hero-rig.ts`): caminan según la distancia recorrida, con polvo y ruedas que giran. Los Mobiles avanzan un 40% más por turno.
+- Tienda por piezas (`avatars.ts`, `Armario.tsx`): alas, auras, cabeza, banderas y mascotas, con hojas animadas de 12 cuadros. Suman mejoras pequeñas al Mobile propio.
+- El medidor de viento dice si va a favor o en contra y abre una explicación al tocarlo.
+- Regalo único de 1500 de oro por la apertura de la tienda.
+
 
 ## Cámara y controles
 
