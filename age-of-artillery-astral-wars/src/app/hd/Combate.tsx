@@ -4,7 +4,7 @@ import { HdScene } from '../../game/hd-scene';
 import { BattleSim } from '../../game/combat/battle';
 import { bridge } from '../../game/bridge';
 import { hd } from '../../game/hd-art';
-import { BOSS, HD_MAPS, HERO_ART, HEROES } from '../../game/data/heroes';
+import { BOSS, HD_MAPS, HERO_ART, HEROES, WEAPON_ICONS } from '../../game/data/heroes';
 import { OUTFITS, RIDERS } from '../../game/data/outfits';
 import { windDirectionLabel } from '../../game/weather/wind';
 import { useGame } from '../store';
@@ -14,9 +14,10 @@ import Stage, { useStage } from './Stage';
 type ShotKey = 's1' | 's2' | 'ss';
 interface Line { id: number; who: string; team: number; text: string }
 const ITEMS = [
-  { id: 'ss', img: 'item1', name: 'Tiro especial' }, { id: 'double', img: 'item2', name: 'Doble tiro' }, { id: 'windscreen', img: 'item3', name: 'Reducir viento' },
-  { id: 'shield', img: 'item4', name: 'Escudo' }, { id: 'heal', img: 'item5', name: 'Curar' },
+  { id: 'double', img: 'it_doble', name: 'Doble tiro' }, { id: 'windscreen', img: 'it_viento', name: 'Reducir viento' },
+  { id: 'shield', img: 'it_escudo', name: 'Escudo' }, { id: 'heal', img: 'it_cura', name: 'Curar' },
 ];
+const KEYS: ShotKey[] = ['s1', 's2', 'ss'];
 const LOADOUT = ['double', 'double', 'windscreen', 'windscreen', 'shield', 'heal'];
 const TALK = ['¡Buen disparo!', '¡Ataque directo!', '¡Buena partida!', '¡Casi!', '¡Ahí te va!'];
 
@@ -25,7 +26,7 @@ const snap = (sim: BattleSim) => {
   return {
     can: sim.phase === 'aim' && !!active && !active.isBot, phase: sim.phase, turn: sim.turnIndex, time: Math.max(0, sim.turnTime), wind: { ...sim.wind },
     angle: me?.angle ?? 0, power: me?.power ?? 0, charge: me?.charge ?? 0, need: me?.config.shots.ss.ss?.charge ?? 3, items: me?.items ?? [], used: !!me?.itemUsedThisTurn,
-    double: sim.shotsRemaining > 1, move: me ? me.moveLeft / me.config.moveRange : 0, winner: sim.winnerTeam, last: me?.prevPower ?? null,
+    double: sim.shotsRemaining > 1, hp: sim.mobiles.map((m) => [Math.max(0, Math.round(m.hp)), m.maxHp, m.charge, m.config.shots.ss.ss?.charge ?? 3]), winner: sim.winnerTeam, last: me?.prevPower ?? null,
   };
 };
 
@@ -111,7 +112,7 @@ export default function Combate() {
     const step = () => { bridge.sim?.adjustAngle(d); }; step();
     const wait = window.setTimeout(() => { repeat.current = window.setInterval(step, 45); }, 300); repeat.current = wait;
   };
-  const use = (id: string) => { if (id === 'ss') { if (hud && hud.charge >= hud.need) pick(shot === 'ss' ? 's1' : 'ss'); } else bridge.sim?.useItem(id); };
+  const use = (id: string) => { bridge.sim?.useItem(id); };
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -129,6 +130,17 @@ export default function Combate() {
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
   }, []);
 
+  // Arrastrar en cualquier parte del campo mueve el tirador, sin taparlo con el dedo.
+  const grab = useRef<{ x: number; y: number; hx: number; hy: number } | null>(null);
+  const local = (e: PE) => (size.turned ? { x: e.clientY, y: size.h - e.clientX } : { x: e.clientX, y: e.clientY });
+  const field = () => game.current?.scene.getScene('hd') as HdScene | null;
+  const pull = (e: PE<HTMLDivElement>) => {
+    const f = field(); const g = grab.current; if (!f || !g || !hud?.can || paused) return;
+    const p = local(e); const k = f.worldPerPixel() * Math.min(window.devicePixelRatio || 1, 2);
+    if (Math.hypot(p.x - g.x, p.y - g.y) < 3) return;
+    f.aimTo(g.hx + (p.x - g.x) * k, g.hy + (p.y - g.y) * k); if (bridge.sim) setHud(snap(bridge.sim));
+  };
+
   const setPower = (e: PE<HTMLDivElement>) => {
     if (!hud?.can) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -136,66 +148,80 @@ export default function Combate() {
     bridge.sim?.setPower(Math.round(Math.max(5, Math.min(100, t * 100)))); if (bridge.sim) setHud(snap(bridge.sim));
   };
 
+  // Regla de ángulo: arrastrar hacia arriba sube un grado cada pocos píxeles.
+  const ruler = useRef<{ y: number; a: number } | null>(null);
+  const slide = (e: PE<HTMLDivElement>) => { if (ruler.current && hud?.can && bridge.sim) { bridge.sim.setAngle(Math.round(ruler.current.a + (ruler.current.y - local(e).y) / 4)); setHud(snap(bridge.sim)); } };
+
   const n = (id: string) => hud?.items.filter((x) => x === id).length ?? 0;
   const over = hud?.phase === 'over';
-  const wind = hud?.wind; const level = wind ? wind.strength / 14 : 0;
-  const mine = bridge.sim?.playerMobile();
+  const wind = hud?.wind;
+  const [me, foe] = bridge.sim?.mobiles ?? [];
+  const face = (m: typeof me) => hd(`cara_${HERO_ART[m.config.id].saddle ? bridge.riders[m.id] : m.config.id}`);
+  const icons = me ? WEAPON_ICONS[me.config.id] : null;
+  const ready = !!hud && hud.charge >= hud.need;
 
   return (
     <Stage size={size} className={`hd-battle${hud?.can ? ' mine' : ''}`}>
-      <div ref={box} className="hd-canvas" />
-      {hud && <>
+      <div ref={box} className="hd-canvas"
+        onPointerDown={(e) => { const h = field()?.handlePoint(); if (!h || !hud?.can) return; e.currentTarget.setPointerCapture(e.pointerId); grab.current = { ...local(e), hx: h.x, hy: h.y }; }}
+        onPointerMove={pull} onPointerUp={() => { grab.current = null; }} onPointerCancel={() => { grab.current = null; }} />
+      {hud && me && foe && icons && <>
+        {([me, foe] as const).map((m, i) => { const [hp, max, charge, need] = hud.hp[i]; return (
+          <div key={m.id} className={`gb-card ${i ? 'foe' : 'ally'}`}>
+            <img src={face(m)} alt="" />
+            <div><b>{bridge.names[m.id]}</b><span className="life"><i style={{ width: `${(hp / max) * 100}%` }} /><em>{hp}</em></span>
+              <span className="ss" aria-label={`Especial ${Math.min(charge, need)} de ${need}`}>S{Array.from({ length: need }, (_, k) => <i key={k} className={charge > k ? 'on' : ''} />)}</span></div>
+          </div>); })}
+
+        <div className="gb-wind" role="img" aria-label={wind!.strength ? `Viento ${wind!.strength} hacia el ${windDirectionLabel(wind!.dir)}` : 'Sin viento'}>
+          <small>TURNO {Math.max(1, hud.turn)}</small>
+          <svg viewBox="-50 -50 100 100">
+            <defs><radialGradient id="gbw" cy=".32"><stop offset="0" stopColor="#4a63c8" /><stop offset=".62" stopColor="#18225c" /><stop offset="1" stopColor="#0b1036" /></radialGradient></defs>
+            <circle r="37" fill="url(#gbw)" stroke="#e9c46a" strokeWidth="4" /><circle r="32" fill="none" stroke="#fff" strokeOpacity=".22" strokeWidth="1.5" />
+            {wind!.strength > 0 && <g transform={`rotate(${-wind!.dir})`}><path d="M31-12 49 0 31 12 35 0Z" fill="#ff8a1f" stroke="#2a0e02" strokeWidth="2.5" strokeLinejoin="round" /></g>}
+          </svg>
+          <strong>{wind!.strength}</strong>
+          <span className={hud.can && hud.time <= 8 ? 'low' : ''}>{hud.can ? `${Math.ceil(hud.time)} s` : hud.phase === 'aim' ? 'Rival' : '···'}</span>
+        </div>
+
         <div className="hd-chat" aria-live="polite">{lines.map((l) => <p key={l.id} className={l.team === 0 ? 'ally' : 'foe'}><b>{l.who}</b><span>: {l.text}</span></p>)}</div>
 
-        <div className="hd-wind" role="img" aria-label={wind!.strength ? `Viento ${wind!.strength} hacia el ${windDirectionLabel(wind!.dir)}` : 'Sin viento'}>
-          <img src={hd('viento')} alt="" />
-          {wind!.strength > 0 && <svg viewBox="-12 -12 24 24" style={{ transform: `rotate(${-wind!.dir}deg)` }}><path d="M-10-3.4H1V-8.6L11 0 1 8.6V3.4H-10Z" /></svg>}
-          <strong>{wind!.strength}</strong>
-          <div className="bars">{[0, 1, 2, 3].map((i) => <i key={i} className={level > i / 4 ? 'on' : ''} />)}</div>
+        <div className="gb-side">
+          <button type="button" className="gb-mini" aria-label="Pausa y ajustes" onClick={() => pause(true)}><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" /></svg></button>
+          <button type="button" className="gb-mini" aria-label="Enviar frase" onClick={() => say(bridge.names[me.id], 0, TALK[talk.current++ % TALK.length])}><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-8l-5 4v-4H4zM8 9.5v2h2v-2zm3 0v2h2v-2zm3 0v2h2v-2z" fillRule="evenodd" /></svg></button>
         </div>
 
-        <div className="hd-turn">
-          <img src={hd('turno')} alt="" />
-          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" pathLength="100" strokeDasharray={`${(hud.time / 30) * 100} 100`} className={hud.time <= 8 ? 'low' : ''} /></svg>
-          <strong>{Math.max(1, hud.turn)}</strong><small className={hud.can && hud.time <= 8 ? 'low' : ''}>{hud.can ? `${Math.ceil(hud.time)} s` : hud.phase === 'aim' ? 'Rival' : ''}</small>
+        <div className="gb-angle">
+          <Hold className="gb-mini" label="Subir ángulo" disabled={!hud.can} start={() => turn(1)} stop={() => turn(0)}><svg viewBox="0 0 24 24"><path d="M12 6l8 11H4z" /></svg></Hold>
+          <div className="rule" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); ruler.current = { y: local(e).y, a: hud.angle }; }} onPointerMove={slide} onPointerUp={() => { ruler.current = null; }} onPointerCancel={() => { ruler.current = null; }}>
+            <span style={{ bottom: `${((hud.angle - me.config.angleMin) / (me.config.angleMax - me.config.angleMin)) * 100}%` }} />
+          </div>
+          <Hold className="gb-mini" label="Bajar ángulo" disabled={!hud.can} start={() => turn(-1)} stop={() => turn(0)}><svg viewBox="0 0 24 24"><path d="M12 18L4 7h16z" /></svg></Hold>
         </div>
 
-        <div className="hd-top">
-          <button type="button" aria-label="Ajustes" onClick={() => pause(true)}><img src={hd('ajustes')} alt="" /></button>
-          <button type="button" aria-label="Amigos" onClick={() => say('Sistema', 2, 'El modo en línea aún no está listo')}><img src={hd('amigos')} alt="" /></button>
-          <button type="button" aria-label="Enviar frase" onClick={() => mine && say(bridge.names[mine.id], 0, TALK[talk.current++ % TALK.length])}><img src={hd('emoji')} alt="" /></button>
-          <button type="button" aria-label="Pausa" onClick={() => pause(true)}><img src={hd('pausa')} alt="" /></button>
-        </div>
-
-        <div className="hd-move">
-          <Hold className="mv" label="Mover a la izquierda" disabled={!hud.can} start={() => move(-1)} stop={() => move(0)}><img src={hd('izq')} alt="" /></Hold>
-          <Hold className="mv" label="Mover a la derecha" disabled={!hud.can} start={() => move(1)} stop={() => move(0)}><img src={hd('der')} alt="" /></Hold>
-          <div className="fuel" title="Movimiento restante"><i style={{ width: `${hud.move * 100}%` }} /></div>
-        </div>
-
-        <div className="hd-items">
-          {ITEMS.map((it) => {
-            const ss = it.id === 'ss'; const ready = ss && hud.charge >= hud.need; const count = n(it.id);
-            const off = !hud.can || (ss ? !ready : !count || hud.used);
-            return <button type="button" key={it.id} title={it.name} aria-label={ss ? `${it.name}, carga ${Math.min(hud.charge, hud.need)} de ${hud.need}` : `${it.name}, quedan ${count}`} disabled={off} aria-pressed={ss ? shot === 'ss' : it.id === 'double' && hud.double} className={ready ? 'ready' : ''} onClick={() => use(it.id)}>
-              <img src={hd(it.img)} alt="" /><b>{ss ? (ready ? '¡YA!' : `${hud.charge}/${hud.need}`) : count}</b></button>;
-          })}
-        </div>
-
-        <div className="hd-power">
-          <img src={hd('fuerza')} alt="" />
-          <button type="button" className="kind" aria-label={`Disparo ${shot === 's1' ? '1' : shot === 's2' ? '2' : 'especial'}. Tocar para cambiar`} disabled={!hud.can} onClick={() => pick(shot === 's1' ? 's2' : 's1')}>{shot === 'ss' ? 'SS' : shot === 's1' ? '1' : '2'}</button>
-          <div className="track" role="slider" tabIndex={0} aria-label="Fuerza" aria-valuemin={5} aria-valuemax={100} aria-valuenow={Math.round(hud.power)}
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setPower(e); }} onPointerMove={(e) => { if (e.buttons || e.pointerType === 'touch') setPower(e); }}
-            onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d && hud.can) { e.stopPropagation(); bridge.sim?.setPower(Math.max(5, Math.min(100, hud.power + d))); } }}>
-            <div className="fill" style={{ clipPath: `inset(0 ${100 - hud.power}% 0 0 round .3em)` }} />{[25, 50, 75].map((x) => <i key={x} style={{ left: `${x}%` }} />)}
-            {hud.last !== null && <em style={{ left: `${hud.last}%` }} title="Tu fuerza anterior" />}<span style={{ left: `${hud.power}%` }} />
+        <div className="gb-foot">
+          <div className="gb-power"><b>{Math.round(hud.power)}</b>
+            <div className="track" role="slider" tabIndex={0} aria-label="Fuerza" aria-valuemin={5} aria-valuemax={100} aria-valuenow={Math.round(hud.power)}
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setPower(e); }} onPointerMove={(e) => { if (e.buttons || e.pointerType === 'touch') setPower(e); }}
+              onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d && hud.can) { e.stopPropagation(); bridge.sim?.setPower(Math.max(5, Math.min(100, hud.power + d))); } }}>
+              <div className="bar"><div className="fill" style={{ clipPath: `inset(0 ${100 - hud.power}% 0 0)` }} />{[25, 50, 75].map((x) => <i key={x} style={{ left: `${x}%` }} />)}</div>
+              {hud.last !== null && <em style={{ left: `${hud.last}%` }} title="Tu fuerza anterior" />}<span style={{ left: `${hud.power}%` }} />
+            </div>
+          </div>
+          <div className="gb-row">
+            <div className="gb-moves"><Hold className="gb-move" label="Mover a la izquierda" disabled={!hud.can} start={() => move(-1)} stop={() => move(0)}><svg viewBox="0 0 24 24"><path d="M16 5v14L6 12z" /></svg></Hold>
+            <Hold className="gb-move" label="Mover a la derecha" disabled={!hud.can} start={() => move(1)} stop={() => move(0)}><svg viewBox="0 0 24 24"><path d="M8 5v14l10-7z" /></svg></Hold></div>
+            <div className="gb-group">
+            {ITEMS.map((it) => { const count = n(it.id); return (
+              <button type="button" key={it.id} className="gb-tile" title={it.name} aria-label={`${it.name}, quedan ${count}`} disabled={!hud.can || !count || hud.used} aria-pressed={it.id === 'double' && hud.double} onClick={() => use(it.id)}><img src={hd(it.img)} alt="" /><b>{count}</b></button>); })}
+            </div>
+            <button type="button" className={`gb-fire${ready ? ' ready' : ''}`} aria-label="Disparar" disabled={!hud.can} onClick={fire}>
+              <svg viewBox="0 0 48 48"><path d="M24 6c6 5 8.500 11 8.500 18v8h-17v-8C15.500 17 18 11 24 6z" fill="#ffe7a8" /><path d="M24 6c6 5 8.500 11 8.500 18v8H24z" fill="#f2b23a" /><path d="M14.500 33.500h19v6h-19z" fill="#8a4a12" /><path d="M15.500 26.500h17v3h-17z" fill="#c4761a" /></svg><span>FIRE</span></button>
+            <div className="gb-group arms">
+            {KEYS.map((k, i) => <button type="button" key={k} className={`gb-tile arm${k === 'ss' && ready ? ' ready' : ''}`} title={me.config.shots[k].name} aria-label={`${me.config.shots[k].name}${k === 'ss' ? `, carga ${Math.min(hud.charge, hud.need)} de ${hud.need}` : ''}`} aria-pressed={shot === k} disabled={!hud.can || (k === 'ss' && !ready)} onClick={() => pick(k)}><img src={hd(icons[i])} alt="" /><b>{k === 'ss' ? 'SS' : i + 1}</b></button>)}
+            </div>
           </div>
         </div>
-
-        <div className="hd-angle"><img src={hd('angulo')} alt="" /><strong>{Math.round(hud.angle)}°</strong>
-          <Hold className="up" label="Subir ángulo" disabled={!hud.can} start={() => turn(1)} stop={() => turn(0)} /><Hold className="dn" label="Bajar ángulo" disabled={!hud.can} start={() => turn(-1)} stop={() => turn(0)} /></div>
-        <button type="button" className="hd-fire" aria-label="Disparar" disabled={!hud.can} onClick={fire}><img src={hd('fuego')} alt="" /></button>
 
         {cut && <div className={`hd-cut ${cut.ally ? 'ally' : 'foe'}`}><img className={cut.pilotId ? 'rider' : ''} src={hd(cut.pilotId ? `piloto_${cut.pilotId}` : `${cut.mobileId}_cuerpo`)} alt="" /><strong>{cut.shotName}</strong></div>}
 

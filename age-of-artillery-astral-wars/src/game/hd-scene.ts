@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { BattleEvent, BattleMobile, VfxKind } from './types';
 import type { BattleSim } from './combat/battle';
 import { bridge } from './bridge';
-import { ART } from './data/heroes';
+import { ART, scaleOf } from './data/heroes';
 import { HERO_ART, RIDER_ART } from './data/hero-art';
 import { hd } from './hd-art';
 import { degToRad } from './math';
@@ -20,7 +20,11 @@ interface Chip { x: number; y: number; vx: number; vy: number; rot: number; spin
 
 const INK = 0x1c1626;
 const FONT = 'Nunito, "Trebuchet MS", sans-serif';
-const TERRAIN_SCALE = 1.25;
+/** Píxeles del lienzo del suelo por unidad del mundo. */
+const TS = 1.45;
+const WORLD_W = 1920;
+/** Distancia del tirador por punto de fuerza. */
+export const PULL = 3.1;
 const TONES: Partial<Record<VfxKind, number[]>> = {
   ice: [0x3f9cf0, 0x9fe6ff, 0xffffff, 0x8fa6d8], gravity: [0x3f6bf0, 0x8fd0ff, 0xf2f6ff, 0x7c86c8], holy: [0xffc95e, 0xfff0b0, 0xffffff, 0xd9c8ea],
   fire: [0xff5a1f, 0xffb52e, 0xfffbe0, 0x7a5a6a], none: [0xffb52e, 0xffe98a, 0xfffdf0, 0xa49cba],
@@ -43,10 +47,10 @@ export class HdScene extends Phaser.Scene {
   private sim!: BattleSim;
   private views = new Map<string, View>();
   private ground: Phaser.Textures.CanvasTexture | null = null;
-  private trailG!: Gfx; private fxG!: Gfx; private aimG!: Gfx; private petalG!: Gfx; private fan!: Phaser.GameObjects.Container; private fanG!: Gfx;
-  private fanPower!: Phaser.GameObjects.Text; private fanAngle!: Phaser.GameObjects.Text;
+  private trailG!: Gfx; private fxG!: Gfx; private aimG!: Gfx; private petalG!: Gfx;
   private shots = new Map<number, { glow: Img; core: Img }>();
   private puffs: Puff[] = []; private chips: Chip[] = [];
+  private fanText!: Phaser.GameObjects.Text;
   private petals: Array<{ x: number; y: number; r: number; s: number; d: number; img?: Img }> = [];
   private look = LOOK.cielo;
   private hold = 0; private clock = 0; private dots: Array<{ x: number; y: number }> = []; private dotKey = '';
@@ -60,7 +64,8 @@ export class HdScene extends Phaser.Scene {
     if (!sim) return;
     const own = sim.map.id === 'cielo';
     this.load.image('fondo', hd(own ? 'cielo' : `${sim.map.id}_cielo`)); this.load.image('suelo', hd(own ? 'suelo' : `${sim.map.id}_suelo`));
-    const names = new Set(['placa']);
+    if (own) this.load.image('lado', hd('cielo_lado'));
+    const names = new Set<string>();
     for (const m of sim.mobiles) {
       const a = HERO_ART[m.config.id]; const r = bridge.riders[m.id];
       names.add(`${m.config.id}_cuerpo`); if (a.gun) names.add(`${m.config.id}_canon`);
@@ -79,27 +84,32 @@ export class HdScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(this.look.sky);
     for (const f of FX) this.anims.create({ key: f, frames: this.anims.generateFrameNumbers(`fx_${f}`, { start: 0, end: 23 }), duration: f === 'ss' ? 1500 : f === 'escudo' || f === 'cura' ? 1300 : 1050 });
     this.add.image(ART.x, ART.y, 'fondo').setOrigin(0).setDisplaySize(ART.w, ART.h).setDepth(0);
+    this.sides(ART.x, WORLD_W - ART.x - ART.w);
     const glow = this.textures.createCanvas('luz', 128, 128)!;
     const g = glow.context.createRadialGradient(64, 64, 0, 64, 64, 64);
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     glow.context.fillStyle = g; glow.context.fillRect(0, 0, 128, 128); glow.refresh();
 
-    this.ground = this.textures.createCanvas('tierra', ART.iw * TERRAIN_SCALE, Math.round(ART.ih * TERRAIN_SCALE));
+    this.ground = this.textures.createCanvas('tierra', Math.round(WORLD_W * TS), Math.round(ART.h * TS));
     if (this.ground) {
-      const c = this.ground.context;
+      const c = this.ground.context; const img = this.textures.get('suelo').getSourceImage() as HTMLImageElement;
       c.imageSmoothingQuality = 'high';
-      c.drawImage(this.textures.get('suelo').getSourceImage() as HTMLImageElement, 0, 0, c.canvas.width, c.canvas.height);
+      const w = ART.w * TS; const h = ART.h * TS; const x = ART.x * TS;
+      c.drawImage(img, x, 0, w, h);
+      // Los costados son el mismo suelo reflejado, igual que en la colisión.
+      c.save(); c.scale(-1, 1); c.drawImage(img, -x - 1, 0, w, h); c.drawImage(img, -(x + 2 * w) + 1, 0, w, h); c.restore();
+      c.drawImage(img, x, 0, w, h);
       this.ground.refresh();
-      this.add.image(ART.x, ART.y, 'tierra').setOrigin(0).setDisplaySize(ART.w, ART.h).setDepth(5);
+      this.add.image(0, ART.y, 'tierra').setOrigin(0).setDisplaySize(WORLD_W, ART.h).setDepth(5);
     }
     this.trailG = this.add.graphics().setDepth(20);
     this.aimG = this.add.graphics().setDepth(14);
     this.fxG = this.add.graphics().setDepth(30);
     this.petalG = this.add.graphics().setDepth(33);
-    this.makeFan();
+    this.fanText = this.label(0, 0, '45', '#ffffff', 19, 4).setOrigin(0.5).setDepth(17).setVisible(false);
     for (const m of this.sim.mobiles) this.addMobile(m);
     const n = bridge.quality === 'low' ? 10 : 34;
-    for (let i = 0; i < n; i++) this.petals.push({ x: ART.x + Math.random() * ART.w, y: ART.y + Math.random() * ART.h, r: Math.random() * 6, s: 3 + Math.random() * 5, d: 0.5 + Math.random(), img: this.textures.exists('mota') ? this.mote(i) : undefined });
+    for (let i = 0; i < n; i++) this.petals.push({ x: Math.random() * WORLD_W, y: ART.y + Math.random() * ART.h, r: Math.random() * 6, s: 2 + Math.random() * 3.6, d: 0.5 + Math.random(), img: this.textures.exists('mota') ? this.mote(i) : undefined });
     this.scale.on('resize', () => this.frame(1));
     this.frame(1);
   }
@@ -122,17 +132,20 @@ export class HdScene extends Phaser.Scene {
     return this.add.text(x, y, text, { fontFamily: FONT, fontStyle: '900', fontSize: `${size * 2}px`, color, stroke: '#14101f', strokeThickness: stroke * 2, padding: { x: 6, y: 4 } }).setScale(0.5);
   }
 
-  /** Abanico de fuerza y ángulo junto al Mobile activo. */
-  private makeFan(): void {
-    this.fanG = this.add.graphics();
-    const t = (y: number, s: string, c: string, z: number) => this.label(12, y, s, c, z, 0);
-    this.fanPower = t(-92, '62', '#ffbe1a', 27); this.fanAngle = t(-42, '60°', '#ffffff', 21);
-    this.fan = this.add.container(0, 0, [this.fanG, t(-108, 'POWER', '#ffffff', 13), this.fanPower, t(-58, 'ANGLE', '#ffffff', 13), this.fanAngle]).setDepth(16).setVisible(false);
+  /** Cielo de los costados: el borde del dibujo reflejado. */
+  private sides(left: number, right: number): void {
+    const t = this.textures.get('fondo').getSourceImage() as HTMLImageElement; const k = t.width / ART.w;
+    const tex = this.textures.get('fondo');
+    tex.add('izq', 0, 0, 0, Math.round(left * k), t.height); tex.add('der', 0, Math.round(t.width - right * k), 0, Math.round(right * k), t.height);
+    this.add.image(left + 1, ART.y, 'fondo', 'izq').setOrigin(0, 0).setFlipX(true).setDisplaySize(left, ART.h).setX(0).setDepth(0);
+    const r = this.textures.exists('lado') ? this.add.image(0, ART.y, 'lado') : this.add.image(0, ART.y, 'fondo', 'der').setFlipX(true);
+    // El costado preparado aparte trae 70 px de solape con fundido.
+    const over = this.textures.exists('lado') ? 70 * ART.k : 0;
+    r.setOrigin(0, 0).setDisplaySize(right + over + 2, ART.h).setX(ART.x + ART.w - over - 1).setDepth(0);
   }
 
   private addMobile(m: BattleMobile): void {
     const a = HERO_ART[m.config.id];
-    const k = ART.k;
     const who = bridge.riders[m.id];
     const body = this.add.image(a.body[0], a.body[1], `${m.config.id}_cuerpo`).setOrigin(0).setDisplaySize(a.body[2], a.body[3]);
     const [px, py] = a.pivot;
@@ -142,16 +155,17 @@ export class HdScene extends Phaser.Scene {
     const [cx, cy] = a.core;
     const core = this.light(cx, cy, 44, m.config.colors.glow, 0.5);
     const muzzle = this.light(px, py, 30, 0xffc04a, 0.6);
-    const shadow = this.add.ellipse(m.x, m.y + 24, Math.min(250, a.body[2] * 0.8), 18, 0x140c20, 0.34).setDepth(7);
+    const shadow = this.add.ellipse(m.x, m.y + 24, Math.min(250, a.body[2] * 0.8) * scaleOf(m.config.id), 10, 0x140c20, 0.34).setDepth(7);
     const box = this.add.container(m.x, m.y + 24, (rider ? [body, core, gun!, muzzle, rider] : gun ? [gun, muzzle, body, core] : [body, core, muzzle])).setDepth(10);
 
     const ally = m.team === 0;
-    const pw = 232 * k; const ph = 62 * k;
-    const face = this.add.image(-pw / 2 + 31 * k, ph / 2 + 1, `cara_${a.saddle ? who : m.config.id}`).setDisplaySize(49 * k, 47 * k);
-    const name = this.label(-pw / 2 + 66 * k, 6 * k, bridge.names[m.id] ?? a.pilot, ally ? '#35b4ff' : '#ff4048', 20, 2);
-    if (name.displayWidth > 138) name.setScale(0.5 * 138 / name.displayWidth, 0.5);
+    const name = this.label(-35, -11, bridge.names[m.id] ?? a.pilot, '#ffffff', 12.5, 2.4).setOrigin(0, 0.5);
+    if (name.displayWidth > 88) name.setScale(0.5 * 88 / name.displayWidth, 0.5);
+    const back = this.add.graphics();
+    const slab = (g: Gfx, d: number, c: number, al: number) => { g.fillStyle(c, al); g.fillPoints([[-50 - d, -10], [-39, -21 - d], [60 + d, -21 - d], [49 + d, 5 + d], [-44, 5 + d]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true); };
+    slab(back, 2, ally ? 0x4cc4ff : 0xff5a4a, 1); slab(back, 0, ally ? 0x10245e : 0x5a0f18, 0.96);
     const hp = this.add.graphics();
-    const plate = this.add.container(m.x, m.y + 30, [this.add.image(0, 0, 'placa').setOrigin(0.5, 0).setDisplaySize(pw, ph), face, name, hp]).setDepth(12);
+    const plate = this.add.container(m.x, m.y, [back, name, hp]).setDepth(12);
     const mark = this.add.graphics().setDepth(13);
     this.views.set(m.id, { box, body, gun, rider, core, muzzle, shadow, plate, hp, shown: m.hp, mark, recoil: 0, hurt: 0, walk: 0, lastX: m.x, tilt: 0, alive: true, seed: m.x });
   }
@@ -160,16 +174,16 @@ export class HdScene extends Phaser.Scene {
   private crater(x: number, y: number, r: number): void {
     if (!this.ground) return;
     const c = this.ground.context;
-    const s = TERRAIN_SCALE / ART.k;
-    const cx = (x - ART.x) * s; const cy = (y - ART.y) * s; const R = r * s;
+    const s = TS;
+    const cx = x * s; const cy = (y - ART.y) * s; const R = r * s;
     const path = (rad: number) => { c.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; const q = rad * (1 + 0.025 * Math.sin(a * 7 + x)); c.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); } };
     c.save();
     c.globalCompositeOperation = 'source-atop';
-    const g = c.createRadialGradient(cx, cy, R, cx, cy, R + 26 * s);
+    const g = c.createRadialGradient(cx, cy, R, cx, cy, R + 17 * s);
     g.addColorStop(0, `rgba(${this.look.burn},.95)`); g.addColorStop(0.45, `rgba(${this.look.burn},.55)`); g.addColorStop(1, `rgba(${this.look.burn},0)`);
-    c.fillStyle = g; path(R + 26 * s); c.fill();
-    c.fillStyle = this.look.rim; path(R + 6 * s); c.fill();
-    c.fillStyle = '#1c1420'; path(R + 2.6 * s); c.fill();
+    c.fillStyle = g; path(R + 17 * s); c.fill();
+    c.fillStyle = this.look.rim; path(R + 4 * s); c.fill();
+    c.fillStyle = '#1c1420'; path(R + 1.9 * s); c.fill();
     c.globalCompositeOperation = 'destination-out';
     c.fillStyle = '#000'; path(R); c.fill();
     c.restore();
@@ -192,20 +206,17 @@ export class HdScene extends Phaser.Scene {
     this.frame(dt);
   }
 
+  /** Se ve toda la altura del escenario; en pantallas anchas aparecen también los costados. */
   private frame(dt: number): void {
     const cam = this.cameras.main;
-    const z = Math.max(cam.width / ART.w, cam.height / ART.h);
-    const vh = cam.height / z;
-    // En pantallas anchas se recorta más cielo que suelo.
-    const y = ART.y + (ART.h - vh) * 0.62 + vh / 2;
-    this.zoomed += ((this.hold > 0 ? 1 : 0) - this.zoomed) * Math.min(1, dt * 7);
-    const zz = z * (1 + this.zoomed * 0.32);
-    let cx = ART.x + ART.w / 2; let cy = y;
-    if (this.focus && this.zoomed > 0.01) {
-      const hw = cam.width / zz / 2; const hh = cam.height / zz / 2;
-      cx = Phaser.Math.Clamp(Phaser.Math.Linear(cx, this.focus.x, this.zoomed), ART.x + hw, ART.x + ART.w - hw);
-      cy = Phaser.Math.Clamp(Phaser.Math.Linear(cy, this.focus.y - 70, this.zoomed), ART.y + hh, ART.y + ART.h - hh);
-    }
+    const z = Math.max(cam.width / WORLD_W, cam.height / ART.h);
+    const special = this.hold > 0;
+    this.zoomed += ((special ? 1 : 0) - this.zoomed) * Math.min(1, dt * 7);
+    const zz = z * (1 + this.zoomed * 0.8);
+    const hw = cam.width / zz / 2; const hh = cam.height / zz / 2;
+    const f = this.focus ?? { x: WORLD_W / 2, y: 0 }; const mid = ART.x + ART.w / 2;
+    const cx = Phaser.Math.Clamp(Phaser.Math.Linear(mid, f.x, this.zoomed), hw, WORLD_W - hw);
+    const cy = Phaser.Math.Clamp(Phaser.Math.Linear(ART.y + ART.h / 2, f.y - 40, this.zoomed), ART.y + hh, ART.y + ART.h - hh);
     this.cam = { x: cx, y: cy, z: zz };
     cam.setZoom(zz); cam.centerOn(cx, cy);
   }
@@ -219,7 +230,7 @@ export class HdScene extends Phaser.Scene {
       if (!m.alive) {
         if (v.alive) {
           v.alive = false;
-          this.boom(m.x, m.y - 20, 130, 'fire', true);
+          this.boom(m.x, m.y - 10, 92, 'fire', true);
           for (const o of [v.box, v.shadow, v.plate, v.mark]) o.setVisible(false);
         }
         continue;
@@ -227,47 +238,52 @@ export class HdScene extends Phaser.Scene {
       v.recoil = Math.max(0, v.recoil - dt * 3.2); v.hurt = Math.max(0, v.hurt - dt * 1.4);
       const moving = Math.abs(m.x - v.lastX) > 0.05 && m.onGround; v.lastX = m.x;
       v.walk += ((moving ? 1 : 0) - v.walk) * Math.min(1, dt * 9);
-      const l = this.sim.terrain.groundBelow(m.x - 44, m.y - 30); const r = this.sim.terrain.groundBelow(m.x + 44, m.y - 30);
-      const want = l !== null && r !== null && m.onGround ? Phaser.Math.Clamp(Math.atan2(r - l, 88), -0.24, 0.24) : 0;
+      const S = scaleOf(m.config.id);
+      const l = this.sim.terrain.groundBelow(m.x - 26, m.y - 20); const r = this.sim.terrain.groundBelow(m.x + 26, m.y - 20);
+      const want = l !== null && r !== null && m.onGround ? Phaser.Math.Clamp(Math.atan2(r - l, 52), -0.32, 0.32) : 0;
       v.tilt += (want - v.tilt) * Math.min(1, dt * 7);
       const breath = Math.sin(t * 2.6 + v.seed);
-      const shake = v.hurt > 0.5 ? Math.sin(t * 85) * 7 * (v.hurt - 0.4) : 0;
-      v.box.setPosition(m.x + shake - m.facing * v.recoil * 14, m.y + 24 - Math.abs(Math.sin(t * 11)) * 7 * v.walk);
-      v.box.setScale(m.facing * (1 - breath * 0.006), 1 + breath * 0.012 - v.recoil * 0.05);
+      const shake = v.hurt > 0.5 ? Math.sin(t * 85) * 5 * (v.hurt - 0.4) : 0;
+      v.box.setPosition(m.x + shake - m.facing * v.recoil * 9, m.y + 24 - Math.abs(Math.sin(t * 11)) * 4 * v.walk);
+      v.box.setScale(S * m.facing * (1 - breath * 0.006), S * (1 + breath * 0.012 - v.recoil * 0.05));
       v.box.setRotation(v.tilt - m.facing * v.recoil * 0.1 + Math.sin(t * 11) * 0.03 * v.walk);
       v.shadow.setPosition(m.x, m.y + 25).setRotation(v.tilt).setVisible(m.onGround);
       const rad = degToRad(m.angle);
-      const mount = weaponMount(m);
       const back = v.recoil * 9;
       const art = HERO_ART[m.config.id];
-      if (v.gun) { v.gun.setRotation(degToRad(art.rest) - rad); v.gun.setPosition(mount.x - Math.cos(rad) * back, mount.y - 24 + Math.sin(rad) * back); }
+      const [gx, gy] = art.pivot;
+      if (v.gun) { v.gun.setRotation(degToRad(art.rest) - rad); v.gun.setPosition(gx - Math.cos(rad) * back, gy + Math.sin(rad) * back); }
       if (v.rider && art.saddle) { v.rider.setPosition(art.saddle[0] - v.recoil * 5, art.saddle[1] + breath * 1.4); v.rider.setRotation(-v.recoil * 0.09 + breath * 0.008); }
-      v.muzzle.setPosition(mount.x + Math.cos(rad) * (mount.length - 6), mount.y - 24 - Math.sin(rad) * (mount.length - 6)).setAlpha(0.35 + 0.25 * Math.sin(t * 5) + v.recoil * 0.4);
+      v.muzzle.setPosition(gx + Math.cos(rad) * (art.len - 6), gy - Math.sin(rad) * (art.len - 6)).setAlpha(0.35 + 0.25 * Math.sin(t * 5) + v.recoil * 0.4);
       const ready = m.charge >= (m.config.shots.ss.ss?.charge ?? 3);
       v.core.setAlpha(0.4 + 0.22 * Math.sin(t * (ready ? 9 : 3))).setScale(ready ? 1.25 : 0.7);
       for (const o of [v.body, v.gun, v.rider]) if (!o) continue; else if (v.hurt > 0.88) o.setTintFill(0xffffff); else o.clearTint();
-      v.plate.setPosition(Phaser.Math.Clamp(m.x, ART.x + 105, ART.x + ART.w - 105), m.y + 31);
+      const head = m.y + 24 - art.top * S;
+      // Al apuntar, la placa se corre hacia atrás para dejar libre el arco.
+      const aside = m === active && this.sim.phase === 'aim' && !m.isBot ? -m.facing * 52 : 0;
+      v.plate.x += (m.x + aside - v.plate.x) * Math.min(1, dt * 12); v.plate.y = head - 14;
       v.shown += (m.hp - v.shown) * Math.min(1, dt * 5);
       this.drawHp(v, m);
       v.mark.clear();
       if (m === active && this.sim.phase === 'aim') {
-        const y = m.y + 24 - art.top - 20 + Math.sin(t * 5) * 5; const c = m.team === 0 ? 0x1e8fff : 0xff1f38;
-        const tri = (s: number, col: number, dy = 0) => { v.mark.fillStyle(col, 1); v.mark.fillTriangle(m.x - 19 * s, y - 13 * s + dy, m.x + 19 * s, y - 13 * s + dy, m.x, y + 15 * s + dy); };
-        tri(1.22, 0xffffff); tri(1.06, INK); tri(0.74, 0xffffff, -0.6); tri(0.54, c, -1);
+        const y = head - 50 + Math.sin(t * 5) * 3; const c = m.team === 0 ? 0x2aa4ff : 0xff3040;
+        const tri = (k: number, col: number) => { v.mark.fillStyle(col, 1); v.mark.fillTriangle(m.x - 11 * k, y - 7 * k, m.x + 11 * k, y - 7 * k, m.x, y + 9 * k); };
+        tri(1.4, INK); tri(1.1, 0xffffff); tri(0.72, c);
       }
     }
   }
 
   private drawHp(v: View, m: BattleMobile): void {
-    const k = ART.k; const w = 157 * k; const x = -116 * k + 66 * k; const y = 41.5 * k; const h = 12 * k;
-    const ratio = Phaser.Math.Clamp(m.hp / m.maxHp, 0, 1);
+    const w = 82; const x = -36; const y = -4; const h = 6;
+    const ratio = Phaser.Math.Clamp(m.hp / m.maxHp, 0, 1); const seen = Phaser.Math.Clamp(v.shown / m.maxHp, 0, 1);
     const g = v.hp; g.clear();
-    g.fillStyle(0x0c0a14, 1); g.fillRoundedRect(x, y, w, h, 3);
-    g.fillStyle(0xffffff, 0.85); g.fillRect(x + 1, y + 1, (w - 2) * Phaser.Math.Clamp(v.shown / m.maxHp, 0, 1), h - 2);
-    const c = ratio > 0.5 ? [0x3fe03a, 0xa2ff8a] : ratio > 0.25 ? [0xffb01f, 0xffe08a] : [0xf0282f, 0xff9a8a];
-    g.fillStyle(c[0], 1); g.fillRect(x + 1, y + 1, (w - 2) * ratio, h - 2);
-    g.fillStyle(c[1], 0.85); g.fillRect(x + 1, y + 1, (w - 2) * ratio, 2.6);
-    if (m.shield > 0) { g.fillStyle(0x66d2ff, 1); g.fillRect(x + 1, y + h - 3, (w - 2) * Math.min(1, m.shield / 250), 3); }
+    g.fillStyle(0x080612, 1); g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle(0xffffff, 0.9); g.fillRect(x, y, w * seen, h);
+    const c = ratio > 0.5 ? [0x35c4ff, 0xb4f0ff] : ratio > 0.25 ? [0xffa51f, 0xffe08a] : [0xf0282f, 0xff9a8a];
+    if (m.team !== 0 && ratio > 0.5) { c[0] = 0xff6a2a; c[1] = 0xffc08a; }
+    g.fillStyle(c[0], 1); g.fillRect(x, y, w * ratio, h); g.fillStyle(c[1], 0.9); g.fillRect(x, y, w * ratio, 2);
+    g.fillStyle(0x080612, 0.75); for (let i = 1; i < 6; i++) g.fillRect(x + (w * i) / 6 - 0.6, y, 1.2, h);
+    if (m.shield > 0) { g.fillStyle(0xe6fbff, 1); g.fillRect(x, y + h + 1, w * Math.min(1, m.shield / 250), 2.4); }
   }
 
   private drawShots(): void {
@@ -275,17 +291,17 @@ export class HdScene extends Phaser.Scene {
     const seen = new Set<number>();
     for (const p of this.sim.projectiles) {
       seen.add(p.id);
-      const r = Math.max(9, p.config.size * 1.15);
+      const r = Math.max(6.5, p.config.size * 1.1);
       let s = this.shots.get(p.id);
       if (!s) { s = { glow: this.light(p.x, p.y, r * 4.6, p.config.color, 0.95).setDepth(21), core: this.light(p.x, p.y, r * 2, 0xffffff, 1).setDepth(23) }; this.shots.set(p.id, s); }
       s.glow.setPosition(p.x, p.y).setAlpha(0.8 + 0.2 * Math.sin(this.clock * 40)); s.core.setPosition(p.x, p.y);
       // Estela de puntos dorados, como en el diseño.
       let last: { x: number; y: number } | null = null;
       p.trail.forEach((q, i) => {
-        if (last && Math.hypot(q.x - last.x, q.y - last.y) < 20) return;
+        if (last && Math.hypot(q.x - last.x, q.y - last.y) < 17) return;
         if (Math.hypot(q.x - p.x, q.y - p.y) < r * 3.2) return;
-        last = q; const z = 3 + 3.4 * (i / p.trail.length);
-        g.fillStyle(p.config.color, 0.95); g.fillCircle(q.x, q.y, z + 2); g.fillStyle(0xfff6cf, 1); g.fillCircle(q.x, q.y, z * 0.72);
+        last = q; const z = 1.8 + 2.2 * (i / p.trail.length);
+        g.fillStyle(p.config.color, 0.95); g.fillCircle(q.x, q.y, z + 1.4); g.fillStyle(0xfff6cf, 1); g.fillCircle(q.x, q.y, z * 0.72);
       });
       const a = Math.atan2(p.vy, p.vx); const ca = Math.cos(a); const sa = Math.sin(a);
       const flame = (len: number, w: number, c: number, wob: number) => {
@@ -297,32 +313,49 @@ export class HdScene extends Phaser.Scene {
       const wob = Math.sin(this.clock * 36 + p.id);
       flame(r * 3.6, r * 1.34, INK, wob); flame(r * 3.2, r * 1.14, p.config.color, wob); flame(r * 2.2, r * 0.82, p.config.trail, -wob);
       g.fillStyle(0xffffff, 1); g.fillCircle(p.x, p.y, r * 0.55);
+      // Fuera de cuadro por arriba: una flecha indica por dónde va y a qué altura.
+      if (p.y < ART.y - 4) {
+        const up = Math.min(1, (ART.y - p.y) / 700); const y = ART.y + 112; const k = 1.25 - up * 0.5;
+        g.fillStyle(INK, 1); g.fillTriangle(p.x - 15 * k, y + 10 * k, p.x + 15 * k, y + 10 * k, p.x, y - 15 * k);
+        g.fillStyle(p.config.color, 1); g.fillTriangle(p.x - 10 * k, y + 7 * k, p.x + 10 * k, y + 7 * k, p.x, y - 10 * k);
+      }
     }
     for (const [id, s] of this.shots) if (!seen.has(id)) { s.glow.destroy(); s.core.destroy(); this.shots.delete(id); }
   }
 
+  /** Arco de ángulo pegado al Mobile, regla de movimiento y tirador. */
   private drawAim(): void {
     const m = this.sim.activeMobile();
     const on = this.sim.phase === 'aim' && !!m && m.alive && !m.isBot;
-    this.aimG.clear();
-    this.fan.setVisible(on);
+    const g = this.aimG; g.clear();
+    this.fanText.setVisible(on);
     if (!on || !m) return;
-    const dir = m.facing;
-    // El abanico se dibuja hacia el frente; el texto nunca se refleja.
-    this.fan.setPosition(m.x + dir * (HERO_ART[m.config.id].body[0] + HERO_ART[m.config.id].body[2] + 8) - (dir < 0 ? 92 : 0), m.y - 84);
-    const g = this.fanG; g.clear();
-    const R = 128; const a0 = -Math.PI / 2; const a1 = -0.42;
-    const ox = dir < 0 ? 92 : 0;
-    const P = (r: number, a: number) => new Phaser.Math.Vector2(ox + dir * Math.cos(a) * r, Math.sin(a) * r);
-    const slice = (r0: number, r1: number, b0: number, b1: number) => { const pts: Phaser.Math.Vector2[] = []; for (let i = 0; i <= 14; i++) pts.push(P(r1, b0 + ((b1 - b0) * i) / 14)); for (let i = 14; i >= 0; i--) pts.push(P(r0, b0 + ((b1 - b0) * i) / 14)); return pts; };
-    g.fillStyle(0x1b2350, 0.86); g.fillPoints(slice(0, R, a0, a1), true);
-    const colors = [0x5bea6a, 0xffe22a, 0xffa51c, 0xf0202f];
-    for (let i = 0; i < 4; i++) {
-      const r0 = 74 + i * 12; const lit = m.power > i * 25;
-      g.fillStyle(lit ? colors[i] : 0x33407c, lit ? 1 : 0.9); g.fillPoints(slice(r0, r0 + 11, -0.92, a1 - 0.03), true);
-    }
-    g.lineStyle(3.4, 0xffffff, 1); g.strokePoints(slice(0, R, a0, a1), true, true);
-    this.fanPower.setText(`${Math.round(m.power)}`); this.fanAngle.setText(`${Math.round(m.angle)}°`);
+    const dir = m.facing; const mount = weaponMount(m); const ox = m.x + mount.x * dir; const oy = m.y + mount.y;
+    const at = (deg: number, r: number) => new Phaser.Math.Vector2(ox + dir * Math.cos(degToRad(deg)) * r, oy - Math.sin(degToRad(deg)) * r);
+    const band = (a0: number, a1: number, r0: number, r1: number) => { const pts: Phaser.Math.Vector2[] = []; for (let i = 0; i <= 18; i++) pts.push(at(a0 + ((a1 - a0) * i) / 18, r1)); for (let i = 18; i >= 0; i--) pts.push(at(a0 + ((a1 - a0) * i) / 18, r0)); return pts; };
+    const { angleMin: lo, angleMax: hi, trueAngle: best } = m.config;
+    const R = 92;
+    g.fillStyle(0x0c1a52, 0.42); g.fillPoints(band(lo, hi, 0, R), true);
+    g.fillStyle(0x3fe06a, 0.5); g.fillPoints(band(best[0], best[1], R - 26, R), true);
+    g.lineStyle(5, 0x0a1030, 0.85); g.strokePoints(band(lo, hi, R, R + 0.1), false); g.lineStyle(2.4, 0x7fd8ff, 1); g.strokePoints(band(lo, hi, R, R + 0.1), false);
+    for (let d = 10; d <= 80; d += 5) { const big = d % 10 === 0; const p = at(d, R - 2); const q = at(d, R - (big ? 13 : 7)); g.lineStyle(big ? 2 : 1.2, 0xe8f8ff, big ? 1 : 0.75); g.lineBetween(p.x, p.y, q.x, q.y); }
+    if (m.prevAngle !== null && m.prevAngle !== undefined) { const p = at(m.prevAngle, R + 9); g.fillStyle(0xb8c4e8, 0.95); g.fillCircle(p.x, p.y, 3.2); }
+    const tip = at(m.angle, R + 5); const l = at(m.angle + 3.4, R - 14); const q = at(m.angle - 3.4, R - 14);
+    g.lineStyle(5, 0x2a060a, 0.8); g.lineBetween(ox, oy, tip.x, tip.y); g.lineStyle(2.4, 0xff4a3a, 1); g.lineBetween(ox, oy, tip.x, tip.y);
+    g.fillStyle(0xff4a3a, 1); g.fillTriangle(tip.x, tip.y, l.x, l.y, q.x, q.y);
+    const num = at(m.angle, R + 25); this.fanText.setText(`${Math.round(m.angle)}`).setPosition(num.x, num.y);
+
+    // Hasta dónde puede caminar este turno.
+    const reach = Math.max(0, m.moveLeft); const y = m.y + 34;
+    g.lineStyle(4.5, 0x2a1204, 0.6); g.lineBetween(m.x - reach, y, m.x + reach, y); g.lineStyle(2, 0xffa53a, 1); g.lineBetween(m.x - reach, y, m.x + reach, y);
+    for (let i = -8; i <= 8; i++) { const h = i === 0 ? 7 : Math.abs(i) === 8 ? 6 : 3; const x = m.x + (reach * i) / 8; g.lineBetween(x, y - h, x, y + h); }
+
+    // Tirador: cuanto más lejos del cañón, más fuerza.
+    const h = this.handlePoint()!;
+    for (let i = 1; i < 5; i++) { const t = i / 5; const x = Phaser.Math.Linear(tip.x, h.x, t); const yy = Phaser.Math.Linear(tip.y, h.y, t); if (Math.hypot(h.x - ox, h.y - oy) > R + 30) { g.fillStyle(0xffffff, 0.35 + 0.35 * t); g.fillCircle(x, yy, 2 + 2.4 * t); } }
+    const pulse = 1 + 0.06 * Math.sin(this.clock * 5);
+    g.lineStyle(6, 0x0a1030, 0.5); g.strokeCircle(h.x, h.y, 19 * pulse); g.lineStyle(3, 0xffffff, 0.95); g.strokeCircle(h.x, h.y, 19 * pulse);
+    g.fillStyle(0xffd23f, 0.9); g.fillCircle(h.x, h.y, 8); g.fillStyle(0xffffff, 1); g.fillCircle(h.x, h.y, 4);
 
     if (!this.sim.previewEnabled) return;
     const key = `${m.angle}|${m.power}|${m.x}|${m.y}|${dir}|${this.sim.previewShot}|${this.sim.turnIndex}`;
@@ -330,20 +363,39 @@ export class HdScene extends Phaser.Scene {
       this.dotKey = key;
       const all = this.sim.getManualAimGuide(false).reference?.points ?? [];
       this.dots = []; let last: { x: number; y: number } | null = null;
-      for (const p of all) { if (last && Math.hypot(p.x - last.x, p.y - last.y) < 24) continue; this.dots.push(p); last = p; }
+      for (const p of all) { if (last && Math.hypot(p.x - last.x, p.y - last.y) < 19) continue; this.dots.push(p); last = p; }
       // Solo el comienzo del arco: acertar sigue dependiendo del jugador.
-      this.dots = this.dots.slice(3, 3 + Math.ceil(this.dots.length * 0.42));
+      this.dots = this.dots.slice(4, 4 + Math.ceil(this.dots.length * 0.42));
     }
     this.dots.forEach((p, i) => {
-      const s = 4.6 * (1 - (i / this.dots.length) * 0.45); const alpha = 1 - (i / this.dots.length) * 0.6;
-      this.aimG.fillStyle(0xff9a14, alpha); this.aimG.fillCircle(p.x, p.y, s + 2.2); this.aimG.fillStyle(0xfff3c4, alpha); this.aimG.fillCircle(p.x, p.y, s);
+      const s = 2.7 * (1 - (i / this.dots.length) * 0.4); const alpha = 1 - (i / this.dots.length) * 0.6;
+      this.aimG.fillStyle(0xff9a14, alpha); this.aimG.fillCircle(p.x, p.y, s + 1.5); this.aimG.fillStyle(0xfff3c4, alpha); this.aimG.fillCircle(p.x, p.y, s);
     });
   }
 
+  /** Posición del tirador para la fuerza y el ángulo actuales. */
+  handlePoint(): { x: number; y: number } | null {
+    const m = this.sim?.activeMobile(); if (!m) return null;
+    const mount = weaponMount(m); const rad = degToRad(m.angle); const d = 60 + m.power * PULL;
+    return { x: m.x + mount.x * m.facing + Math.cos(rad) * d * m.facing, y: m.y + mount.y - Math.sin(rad) * d };
+  }
+
+  /** Lleva el tirador a un punto del mundo: cambia dirección, ángulo y fuerza a la vez. */
+  aimTo(x: number, y: number): void {
+    const m = this.sim?.activeMobile(); if (!m || m.isBot || this.sim.phase !== 'aim') return;
+    const mount = weaponMount(m); const side = Math.abs(x - m.x) < 14 ? m.facing : x > m.x ? 1 : -1;
+    if (side !== m.facing) this.sim.setFacing(side);
+    const dx = (x - m.x - mount.x * side) * side; const dy = m.y + mount.y - y;
+    this.sim.setAngle(Math.round((Math.atan2(dy, Math.max(1, dx)) * 180) / Math.PI));
+    this.sim.setPower(Math.round(Phaser.Math.Clamp((Math.hypot(dx, dy) - 60) / PULL, 5, 100)));
+  }
+  /** Unidades del mundo por píxel del lienzo. */
+  worldPerPixel(): number { return 1 / this.cam.z; }
+
   private float(x: number, y: number, text: string, color: string, size: number): void {
-    const t = this.label(x, y, text, color, size, 5).setOrigin(0.5).setDepth(40).setScale(0.2);
+    const t = this.label(x, y, text, color, size * 0.72, 3.6).setOrigin(0.5).setDepth(40).setScale(0.2);
     this.tweens.add({ targets: t, scale: 0.5, duration: 190, ease: 'Back.out' });
-    this.tweens.add({ targets: t, y: y - 58, duration: 1200, ease: 'Cubic.out' });
+    this.tweens.add({ targets: t, y: y - 40, duration: 1200, ease: 'Cubic.out' });
     this.tweens.add({ targets: t, alpha: 0, delay: 950, duration: 280, onComplete: () => t.destroy() });
   }
 
@@ -351,31 +403,31 @@ export class HdScene extends Phaser.Scene {
     const name = (id: string) => bridge.names[id] ?? '';
     switch (ev.type) {
       case 'explosion':
-        this.boom(ev.x, ev.y, ev.radius, ev.config.vfx, ev.radius > 90);
+        this.boom(ev.x, ev.y, ev.radius, ev.config.vfx, ev.radius > 60);
         if (ev.config.carveRadius > 0) { this.crater(ev.x, ev.y, ev.config.carveRadius); this.dirt(ev.x, ev.y, ev.config.carveRadius); }
-        this.cameras.main.shake(200, Math.min(0.012, 0.002 + ev.radius / 24000));
+        this.cameras.main.shake(200, Math.min(0.012, 0.0015 + ev.radius / 18000));
         break;
       case 'pierce': this.crater(ev.x, ev.y, 16); break;
       case 'hit': {
         const m = this.sim.mobileById(ev.targetId); const v = this.views.get(ev.targetId);
         if (!m || !v) break;
         v.hurt = 1;
-        const top = HERO_ART[m.config.id].top;
-        if (ev.weak) this.float(m.x, m.y - top - 26, '¡PUNTO DÉBIL!', '#7df0ff', 26);
-        this.float(m.x, m.y - Math.min(190, top - 20), `-${ev.damage}`, ev.crit ? '#ffd23f' : '#ff3b30', ev.crit ? 46 : 38);
-        if (ev.crit) this.float(m.x, m.y - 196, '¡CRÍTICO!', '#ffd23f', 22);
+        const top = HERO_ART[m.config.id].top * scaleOf(m.config.id);
+        if (ev.weak) this.float(m.x, m.y - top - 44, '¡PUNTO DÉBIL!', '#7df0ff', 26);
+        this.float(m.x, m.y - top * 0.7, `-${ev.damage}`, ev.crit ? '#ffd23f' : '#ff3b30', ev.crit ? 46 : 38);
+        if (ev.crit) this.float(m.x, m.y - top * 0.7 - 30, '¡CRÍTICO!', '#ffd23f', 22);
         pushBattleMessage(`${name(m.id)}|${m.team}|Recibió ${ev.damage} de daño`);
         break;
       }
-      case 'heal': { const m = this.sim.mobileById(ev.targetId); if (m) { this.play('cura', m.x, m.y - 50, 420); this.float(m.x, m.y - 130, `+${ev.amount}`, '#7dff8a', 32); this.ring(m.x, m.y - 40, 0x7dff8a); } break; }
-      case 'shield': { const m = this.sim.mobileById(ev.targetId); if (m) { this.play('escudo', m.x, m.y - 50, 430); this.float(m.x, m.y - 130, `Escudo +${ev.amount}`, '#8fe3ff', 24); this.ring(m.x, m.y - 40, 0x6fd3ff); } break; }
-      case 'item': { const m = this.sim.mobileById(ev.mobileId); if (m) { if (ev.itemId === 'double') this.float(m.x, m.y - 150, '¡Doble tiro!', '#8fc8ff', 24); if (ev.itemId === 'windscreen') this.float(m.x, m.y - 150, 'Viento reducido', '#8fe9ff', 24); } break; }
+      case 'heal': { const m = this.sim.mobileById(ev.targetId); if (m) { this.play('cura', m.x, m.y - 24, 240); this.float(m.x, m.y - 80, `+${ev.amount}`, '#7dff8a', 32); this.ring(m.x, m.y - 20, 0x7dff8a); } break; }
+      case 'shield': { const m = this.sim.mobileById(ev.targetId); if (m) { this.play('escudo', m.x, m.y - 24, 250); this.float(m.x, m.y - 80, `Escudo +${ev.amount}`, '#8fe3ff', 24); this.ring(m.x, m.y - 20, 0x6fd3ff); } break; }
+      case 'item': { const m = this.sim.mobileById(ev.mobileId); if (m) { if (ev.itemId === 'double') this.float(m.x, m.y - 90, '¡Doble tiro!', '#8fc8ff', 24); if (ev.itemId === 'windscreen') this.float(m.x, m.y - 90, 'Viento reducido', '#8fe9ff', 24); } break; }
       case 'shot': {
         const m = this.sim.mobileById(ev.mobileId); const v = this.views.get(ev.mobileId);
         if (!m || !v) break;
         v.recoil = 1;
         const mount = weaponMount(m); const rad = degToRad(ev.angle);
-        this.boom(m.x + (mount.x + Math.cos(rad) * mount.length) * m.facing, m.y + mount.y - Math.sin(rad) * mount.length, 24, 'none', false);
+        this.boom(m.x + (mount.x + Math.cos(rad) * mount.length) * m.facing, m.y + mount.y - Math.sin(rad) * mount.length, 15, 'none', false);
         const s = Object.values(m.config.shots).find((q) => q.id === ev.shotId);
         pushBattleMessage(`${name(m.id)}|${m.team}|¡${s?.name ?? 'Disparo'}!`);
         break;
@@ -391,22 +443,23 @@ export class HdScene extends Phaser.Scene {
   }
 
   private ring(x: number, y: number, color: number): void {
-    const l = this.light(x, y, 150, color, 0.9).setDepth(28);
-    this.tweens.add({ targets: l, alpha: 0, scale: 3.6, duration: 520, onComplete: () => l.destroy() });
+    const l = this.light(x, y, 80, color, 0.9).setDepth(28);
+    this.tweens.add({ targets: l, alpha: 0, scale: 2, duration: 520, onComplete: () => l.destroy() });
   }
 
   private boom(x: number, y: number, radius: number, vfx: VfxKind, loud: boolean): void {
     const tone = toneOf(vfx);
-    const sheet = radius > 140 ? (vfx === 'poison' ? 'veneno' : vfx === 'electric' ? 'rayo' : 'ss') : SHEET[vfx];
+    const big = radius > 90;
+    const sheet = big ? (vfx === 'poison' ? 'veneno' : vfx === 'electric' ? 'rayo' : 'ss') : SHEET[vfx];
     // Las explosiones grandes usan la animación pintada; las pequeñas, nubes dibujadas al vuelo.
-    if (sheet && radius >= 50) {
+    if (sheet && radius >= 32) {
       this.play(sheet, x, y - (sheet === 'ss' ? radius * 0.35 : 0), radius * (sheet === 'ss' ? 4.4 : 5));
       const l = this.light(x, y, radius * 2.6, tone[0], 0.9).setDepth(28);
       this.tweens.add({ targets: l, alpha: 0, duration: 420, onComplete: () => l.destroy() });
-      if (loud) this.float(x, y - radius * 1.25, radius > 140 ? '¡KABOOM!' : '¡BOOM!', hex(tone[1]), radius > 140 ? 52 : 34);
+      if (loud) this.float(x, y - radius * 1.25, big ? '¡KABOOM!' : '¡BOOM!', hex(tone[1]), big ? 50 : 32);
       return;
     }
-    const n = Math.round((radius < 30 ? 5 : 10 + radius / 9) * (bridge.quality === 'low' ? 0.5 : 1));
+    const n = Math.round((radius < 20 ? 5 : 10 + radius / 7) * (bridge.quality === 'low' ? 0.5 : 1));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.5; const sp = radius * (1.1 + Math.random() * 1.9);
       this.puffs.push({ x: x + Math.cos(a) * radius * 0.14, y: y + Math.sin(a) * radius * 0.14, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - radius * 0.5, r: radius * (0.18 + Math.random() * 0.17), age: -Math.random() * 0.05, life: 0.55 + Math.random() * 0.5, tone });
@@ -416,13 +469,13 @@ export class HdScene extends Phaser.Scene {
       const l = this.light(x, y, size, color, 1).setDepth(size > radius * 2 ? 28 : 32);
       this.tweens.add({ targets: l, alpha: 0, scale: l.scale * 1.3, duration: ms, ease: 'Quad.out', onComplete: () => l.destroy() });
     }
-    if (loud) this.float(x, y - radius * 0.9, radius > 140 ? '¡KABOOM!' : '¡BOOM!', hex(tone[1]), radius > 140 ? 52 : 38);
+    if (loud) this.float(x, y - radius * 0.9, big ? '¡KABOOM!' : '¡BOOM!', hex(tone[1]), big ? 50 : 32);
   }
 
   private dirt(x: number, y: number, r: number): void {
     for (let i = 0; i < 16; i++) {
-      const a = -Math.PI * (0.1 + Math.random() * 0.8); const sp = 240 + Math.random() * 400;
-      this.chips.push({ x: x + (Math.random() - 0.5) * r, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 16, size: 4 + Math.random() * 8, age: 0, life: 0.8 + Math.random() * 0.5, color: this.look.chips[i % 3] });
+      const a = -Math.PI * (0.1 + Math.random() * 0.8); const sp = 190 + Math.random() * 300;
+      this.chips.push({ x: x + (Math.random() - 0.5) * r, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 16, size: 2.5 + Math.random() * 4.5, age: 0, life: 0.8 + Math.random() * 0.5, color: this.look.chips[i % 3] });
     }
   }
 
@@ -460,16 +513,11 @@ export class HdScene extends Phaser.Scene {
     const wx = Math.cos(rad) * w.strength * 17; const wy = -Math.sin(rad) * w.strength * 17;
     for (const p of this.petals) {
       p.r += dt * 2 * p.d; p.x += (wx + 14 + Math.sin(this.clock + p.r) * 14) * p.d * dt; p.y += (wy + (hot ? -58 : p.img ? 46 : 24)) * p.d * dt;
-      if (p.x < ART.x - 20) p.x += ART.w + 40; else if (p.x > ART.x + ART.w + 20) p.x -= ART.w + 40;
+      if (p.x < -20) p.x += WORLD_W + 40; else if (p.x > WORLD_W + 20) p.x -= WORLD_W + 40;
       if (p.y < ART.y - 20) p.y += ART.h + 40; else if (p.y > ART.y + ART.h + 20) p.y -= ART.h + 40;
       if (p.img) { p.img.setPosition(p.x, p.y).setRotation(p.r * 0.5).setScale((hot ? 0.05 : 0.07) * p.s).setAlpha(hot ? 0.6 + 0.4 * Math.sin(p.r * 3) : 0.95); continue; }
       g.fillStyle(p.d > 1 ? 0xff9fd4 : 0xffd0ea, 0.92);
       this.poly(g, p.x, p.y, p.r, p.s * p.d, [[-1.3, 0], [-0.2, -0.75 * Math.abs(Math.cos(p.r))], [1.1, -0.25], [0.8, 0], [1.1, 0.3], [-0.2, 0.75]]);
     }
-  }
-
-  setZoom(): void { /* La cámara siempre muestra toda la arena. */ }
-  aimWorldAt(x: number, y: number): { x: number; y: number } {
-    const c = this.cameras.main; return { x: this.cam.x + ((x - 0.5) * c.width) / this.cam.z, y: this.cam.y + ((y - 0.5) * c.height) / this.cam.z };
   }
 }

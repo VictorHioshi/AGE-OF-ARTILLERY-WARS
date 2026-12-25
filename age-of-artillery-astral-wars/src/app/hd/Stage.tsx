@@ -20,6 +20,6 @@ export function useStage(): StageSize {
 export default function Stage({ size, className, children }: { size: StageSize; className: string; children: ReactNode }) {
   // --u: un píxel del diseño original (1672×941) en esta pantalla.
   const u = Math.min(size.w / 1672, (size.h / 941) * 1.22);
-  const style = { width: size.w, height: size.h, '--u': `${u}px`, ...(size.turned ? { transform: `translateX(${size.h}px) rotate(90deg)` } : {}) } as CSSProperties;
+  const style = { width: size.w, height: size.h, '--u': `${u}px`, '--h': Math.min(size.h, size.w / 1.62), ...(size.turned ? { transform: `translateX(${size.h}px) rotate(90deg)` } : {}) } as CSSProperties;
   return <div className={`hd-stage ${className}`} style={style}>{children}</div>;
 }

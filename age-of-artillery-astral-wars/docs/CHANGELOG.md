@@ -1,6 +1,14 @@
 # Changelog
 
 
+## Cámara y controles
+
+- Mobiles a cerca de la mitad de tamaño (`scaleOf`) y explosiones a escala (`BLAST`): el mapa se siente el doble de grande.
+- Se ve toda la altura del escenario y los costados se alargan reflejando el borde (dibujo y colisión).
+- Arco de ángulo sobre el Mobile con zona ideal, ángulo anterior y aguja; regla de movimiento; tirador arrastrable (`aimTo`).
+- Controles nuevos en una fila, retratos con vida y carga SS, viento y turno en un solo medidor.
+- Flecha en el borde superior cuando el disparo sale de la pantalla.
+
 ## Contenido HD 2
 
 - Mobiles nuevos: Tortuga Titán, Escorpión Tóxico, Rino Trueno y Ciervo Celeste, con cañón giratorio y piloto separado (`HERO_ART.saddle`).

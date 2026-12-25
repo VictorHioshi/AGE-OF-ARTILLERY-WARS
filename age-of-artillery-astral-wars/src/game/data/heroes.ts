@@ -6,8 +6,19 @@ import { HERO_ART } from './hero-art';
 
 export { HERO_ART };
 
+/** Tamaño de cada dibujo en el mundo: los Mobiles ocupan cerca del 7% del ancho, como en GunBound Mobile. */
+export const scaleOf = (id: string): number => (id === 'coloso' ? 0.78 : 0.52);
+/** Las explosiones se reducen en la misma proporción. */
+const BLAST = 0.64;
+
 /** El dibujo mide 1672×941 y ocupa esta ventana del mundo. */
 export const ART = { x: 252, y: 283, w: 1416, h: 797, iw: 1672, ih: 941, k: 1416 / 1672 };
+
+/** Alarga el mapa por los lados reflejando su borde, hasta llenar el mundo. */
+const widen = (mask: number[][]): number[][] => {
+  const first = Math.ceil(ART.x / 4) + 1; const last = Math.floor((ART.x + ART.w) / 4) - 2;
+  return mask.map((_, x) => mask[x < first ? 2 * first - x : x > last ? 2 * last - x : x]);
+};
 
 export const CIELO: MapConfig = {
   id: 'cielo', name: 'Ruinas del Cielo', subtitle: 'Santuario flotante de la diosa alada', theme: 'sakura',
@@ -16,31 +27,47 @@ export const CIELO: MapConfig = {
   spawns: [{ x: 512, y: 700 }, { x: 1492, y: 740 }],
   palette: { sky1: 0x1f2f86, sky2: 0xb7a3ee, far: 0x6f78c8, mid: 0x8d8fd8, ground1: 0x6d4a44, ground2: 0x33233a, top: 0xb8cf3f, accent: 0xff9ed2 },
   phenomenaNote: 'Viento suave y un puente frágil en el centro.',
-  mask: CIELO_MASK,
+  mask: widen(CIELO_MASK),
 };
 
 export const VOLCAN: MapConfig = {
   ...CIELO, id: 'volcan', name: 'Volcán del Titán', subtitle: 'Un titán de piedra duerme entre ríos de lava', theme: 'inferno', windMax: 18,
   spawns: [{ x: 566, y: 700 }, { x: 1440, y: 740 }, { x: 1512, y: 740 }],
-  phenomenaNote: 'Las brasas muestran hacia dónde sopla el viento.', mask: VOLCAN_MASK,
+  phenomenaNote: 'Las brasas muestran hacia dónde sopla el viento.', mask: widen(VOLCAN_MASK),
 };
 export const HIELO: MapConfig = {
   ...CIELO, id: 'hielo', name: 'Fortaleza de Hielo', subtitle: 'Un dragón helado vigila el puente roto', theme: 'glacial', windMax: 22,
-  spawns: [{ x: 540, y: 700 }, { x: 1410, y: 740 }], phenomenaNote: 'Viento fuerte y un abismo en el centro.', mask: HIELO_MASK,
+  spawns: [{ x: 540, y: 700 }, { x: 1410, y: 740 }], phenomenaNote: 'Viento fuerte y un abismo en el centro.', mask: widen(HIELO_MASK),
+};
+/** Icono de cada arma: tiro 1, tiro 2 y especial. */
+export const WEAPON_ICONS: Record<string, [string, string, string]> = {
+  tigre: ['ar_fuego1', 'ar_azul', 'ar_luz2'], dragon: ['ar_fuego1', 'ar_fuego2', 'ar_fuego3'], tortuga: ['ar_fuego2', 'ar_rayo3', 'ar_fuego3'],
+  escorpion: ['ar_veneno1', 'ar_veneno2', 'ar_veneno3'], rinoceronte: ['ar_rayo1', 'ar_rayo2', 'ar_rayo3'], ciervo: ['ar_luz1', 'ar_azul', 'ar_luz3'],
 };
 export const HD_MAPS = [CIELO, VOLCAN, HIELO];
 
 /** El origen real del disparo sale del dibujo del cañón. */
 const mount = (id: string) => {
   const a = HERO_ART[id];
-  return { x: a.pivot[0] / 1.6, y: (a.pivot[1] + 24 + 13) / 1.6, length: a.len / 1.6 };
+  const s = scaleOf(id);
+  return { x: (a.pivot[0] * s) / 1.6, y: (a.pivot[1] * s + 24 + 13) / 1.6, length: (a.len * s) / 1.6 };
 };
 
 const shot = (id: string, name: string, desc: string, base: string, mods: Partial<ProjectileConfig>, delayCost: number, more: Partial<ShotConfig> = {}): ShotConfig =>
-  ({ id, name, desc, projectile: { ...getProjectile(base), ...mods }, delayCost, ...more });
+  {
+  const p = { ...getProjectile(base), ...mods };
+  return { id, name, desc, projectile: { ...p, explosionRadius: p.explosionRadius * BLAST, carveRadius: p.carveRadius * BLAST, size: p.size * 0.72 }, delayCost, ...more };
+};
+
+/** Lleva las siluetas de impacto (medidas sobre el dibujo) al tamaño del mundo. */
+const fit = (m: MobileConfig): MobileConfig => {
+  const s = scaleOf(m.id);
+  const c = (h: { x: number; y: number; r: number }) => ({ x: h.x * s, y: (h.y - 24) * s + 24, r: h.r * s });
+  return { ...m, hit: m.hit?.map(c), weak: m.weak && c(m.weak) };
+};
 
 /** Mobiles del diseño aprobado. Cada uno lleva a su piloto dibujado encima. */
-export const HEROES: MobileConfig[] = [
+const RAW: MobileConfig[] = [
   {
     id: 'tigre', name: 'TIGRE ASTRAL', title: 'Bestia de asalto lunar', role: 'Equilibrado', element: 'holy',
     lore: 'Un tigre mecánico con núcleo azul y cañón largo.',
@@ -74,7 +101,7 @@ export const HEROES: MobileConfig[] = [
   {
     id: 'tortuga', name: 'TORTUGA TITÁN', title: 'Castillo andante', role: 'Tanque', element: 'physical',
     lore: 'Aguanta más que nadie y rompe el suelo, pero camina poco.',
-    hp: 1130, armor: 26, shieldMax: 0, moveSpeed: 52, moveRange: 90,
+    hp: 1190, armor: 27, shieldMax: 0, moveSpeed: 52, moveRange: 90,
     weaponMount: mount('tortuga'),
     hit: [{ x: -22, y: -46, r: 62 }, { x: 70, y: -34, r: 42 }, { x: -30, y: -112, r: 40 }, { x: 20, y: -152, r: 36 }],
     angleMin: 5, angleMax: 82, trueAngle: [50, 65], trueBonus: { crit: 0.04, damage: 0.08 }, windAffinity: 0.85,
@@ -109,8 +136,8 @@ export const HEROES: MobileConfig[] = [
     hit: [{ x: -44, y: -40, r: 48 }, { x: 44, y: -44, r: 48 }, { x: 98, y: -58, r: 24 }, { x: -16, y: -122, r: 36 }],
     angleMin: 5, angleMax: 82, trueAngle: [40, 58], trueBonus: { crit: 0.06, damage: 0.08 }, windAffinity: 1,
     shots: {
-      s1: shot('rino-s1', 'Descarga', 'Un rayo cae donde impacta.', 'electric', { damage: 206, explosionRadius: 80, carveRadius: 42, size: 11, chain: undefined }, 100),
-      s2: shot('rino-s2', 'Relámpago Doble', 'Dos descargas seguidas.', 'electric', { damage: 134, explosionRadius: 72, carveRadius: 34, speedScale: 1.1, chain: undefined }, 135, { count: 2, spreadDeg: 3, intervalSec: 0.2 }),
+      s1: shot('rino-s1', 'Descarga', 'Un rayo cae donde impacta.', 'electric', { damage: 198, explosionRadius: 80, carveRadius: 42, size: 11, chain: undefined }, 100),
+      s2: shot('rino-s2', 'Relámpago Doble', 'Dos descargas seguidas.', 'electric', { damage: 127, explosionRadius: 72, carveRadius: 34, speedScale: 1.1, chain: undefined }, 135, { count: 2, spreadDeg: 3, intervalSec: 0.2 }),
       ss: shot('rino-ss', 'Juicio del Trueno', 'La tormenta entera en un solo punto.', 'electric', { damage: 405, explosionRadius: 146, carveRadius: 90, size: 23, chain: undefined, status: { kind: 'shock', turns: 1, dps: 0, chance: 0.6 } }, 195, { ss: { charge: 3, cinematic: 'Juicio del Trueno' } }),
     },
     passive: { type: 'electricResist', value: 0.3, desc: 'Reduce un 30% el daño eléctrico.' },
@@ -133,11 +160,13 @@ export const HEROES: MobileConfig[] = [
   },
 ];
 
+export const HEROES: MobileConfig[] = RAW.map(fit);
+
 /** Jefe del volcán: no camina y su núcleo recibe 50% más de daño. */
-export const BOSS: MobileConfig = {
+export const BOSS: MobileConfig = fit({
   id: 'coloso', name: 'COLOSO DE LAVA', title: 'Rey del volcán', role: 'Jefe', element: 'fire',
   lore: 'Apunta al núcleo brillante del pecho.',
-  hp: 1750, armor: 26, shieldMax: 0, moveSpeed: 0, moveRange: 0,
+  hp: 1950, armor: 26, shieldMax: 0, moveSpeed: 0, moveRange: 0,
   weaponMount: mount('coloso'),
   hit: [{ x: 0, y: -124, r: 70 }, { x: 46, y: -204, r: 40 }, { x: 178, y: -106, r: 48 }, { x: -58, y: -30, r: 44 }, { x: 62, y: -30, r: 44 }],
   weak: { x: 30, y: -123, r: 34 },
@@ -149,4 +178,4 @@ export const BOSS: MobileConfig = {
   },
   passive: { type: 'fireResist', value: 0.1, desc: 'Reduce un 10% el daño de fuego.' },
   colors: { primary: 0x2a2024, secondary: 0x140e10, glow: 0xff7a1c, accent: 0xffc04a }, silhouette: 'colossus',
-};
+});

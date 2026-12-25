@@ -22,9 +22,9 @@ describe('Diseño HD', () => {
   });
   it('cuenta el golpe en la cabeza del piloto y mide la explosión desde la silueta', () => {
     const m = duel(1, false).mobiles[0];
-    expect(touchesMobile(m, m.x + 8, m.y - 120, 0)).toBe(true);
-    expect(touchesMobile(m, m.x + 8, m.y - 190, 0)).toBe(false);
-    expect(blastDistance(m, m.x + 8, m.y - 120)).toBeLessThan(40);
+    expect(touchesMobile(m, m.x + 4, m.y - 46, 0)).toBe(true);
+    expect(touchesMobile(m, m.x + 4, m.y - 90, 0)).toBe(false);
+    expect(blastDistance(m, m.x + 4, m.y - 46)).toBeLessThan(40);
   });
   it('apoya a todos los Mobiles y al jefe en cada mapa', () => {
     for (const map of HD_MAPS) for (const h of HEROES) {
@@ -39,7 +39,7 @@ describe('Diseño HD', () => {
       (sim as unknown as { explode: (x: number, y: number, c: typeof s1, id: string, t: number, d: string) => void }).explode(b.x + dx * b.facing, b.y + dy, s1, sim.mobiles[0].id, 0, b.id);
       return b.maxHp - b.hp;
     };
-    expect(hit(BOSS.weak!.x, BOSS.weak!.y) / hit(-58, -30)).toBeGreaterThan(1.4);
+    expect(hit(BOSS.weak!.x, BOSS.weak!.y) / hit(-45, 0)).toBeGreaterThan(1.4);
   });
   it('el ciervo se cura y se protege al disparar', () => {
     const sim = fight('ciervo', 'tigre', 'cielo', 2); const m = sim.mobiles[0];
