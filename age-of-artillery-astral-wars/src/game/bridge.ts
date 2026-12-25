@@ -11,6 +11,8 @@ export const bridge = {
   scene: null as { setZoom: (z: number) => void; aimWorldAt: (x: number, y: number) => { x: number; y: number } } | null,
   paused: false,
   names: {} as Record<string, string>,
+  /** Piloto con su ropa (por ejemplo «h_ninja») de cada Mobile con silla libre. */
+  riders: {} as Record<string, string>,
   followCamera: false,
   touchAim: false,
   aimGrid: false,

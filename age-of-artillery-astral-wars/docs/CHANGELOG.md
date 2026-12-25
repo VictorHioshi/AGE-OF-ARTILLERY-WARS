@@ -1,6 +1,14 @@
 # Changelog
 
 
+## Contenido HD 2
+
+- Mobiles nuevos: Tortuga Titán, Escorpión Tóxico, Rino Trueno y Ciervo Celeste, con cañón giratorio y piloto separado (`HERO_ART.saddle`).
+- Pilotos Alise y Zero con 4 sets cada uno; armario con compra en oro (`outfits.ts`, `Armario.tsx`).
+- Mapas Volcán del Titán y Fortaleza de Hielo; brasas y nieve siguen el viento real.
+- Modo Jefe: Coloso de Lava, con punto débil (`MobileConfig.weak`).
+- Efectos pintados en hojas de 24 cuadros (`fx_*.webp`). Disparos con efecto propio (`ShotConfig.self`).
+
 ## Diseño HD (rama diseno-hd)
 
 - Inicio y combate rehechos con el diseño aprobado: arte pintado en `src/assets/hd`, separado en fondo, suelo, Mobiles, cañones e interfaz.

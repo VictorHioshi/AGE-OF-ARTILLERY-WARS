@@ -336,10 +336,10 @@ export const MOBILES: MobileConfig[] = [
   },
 ];
 
-import { HEROES } from './heroes';
+import { BOSS, HEROES } from './heroes';
 
 export const MOBILE_MAP: Record<string, MobileConfig> = Object.fromEntries(
-  [...MOBILES, ...HEROES].map((m) => [m.id, m]),
+  [...MOBILES, ...HEROES, BOSS].map((m) => [m.id, m]),
 );
 
 export function getMobile(id: string): MobileConfig {

@@ -61,6 +61,8 @@ export interface ShotConfig {
   intervalSec?: number;
   delayCost: number;
   ss?: { charge: number; cinematic: string };
+  /** Efecto sobre quien dispara. */
+  self?: { heal?: number; shield?: number };
 }
 
 export type PassiveType =
@@ -89,6 +91,8 @@ export interface MobileConfig {
   weaponMount?: { x: number; y: number; length: number };
   /** Círculos de impacto propios, relativos al centro y mirando a la derecha. */
   hit?: Array<{ x: number; y: number; r: number }>;
+  /** Punto débil: una explosión encima hace 50% más de daño. */
+  weak?: { x: number; y: number; r: number };
   angleMin: number;
   angleMax: number;
   trueAngle: [number, number];
@@ -271,7 +275,7 @@ export type BattleEvent =
   | { type: 'shotBonus'; label: string; percent: number; targetId: string }
   | { type: 'shot'; mobileId: string; shotId: string; angle: number; power: number }
   | { type: 'explosion'; x: number; y: number; radius: number; config: ProjectileConfig }
-  | { type: 'hit'; targetId: string; damage: number; crit: boolean; absorbed: number }
+  | { type: 'hit'; targetId: string; damage: number; crit: boolean; absorbed: number; weak?: boolean }
   | { type: 'bounce'; x: number; y: number }
   | { type: 'pierce'; x: number; y: number }
   | { type: 'terrainRepair'; x: number; y: number; radius: number }

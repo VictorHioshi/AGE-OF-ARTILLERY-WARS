@@ -401,6 +401,16 @@ export class BattleSim {
     this.chargeTime = 0;
     this.moveDir = 0;
     this.emit({ type: 'shot', mobileId: m.id, shotId: shot.id, angle, power });
+    if (shot.self?.heal) {
+      const healed = Math.min(shot.self.heal, m.maxHp - m.hp);
+      m.hp += healed;
+      if (healed > 0) this.emit({ type: 'heal', targetId: m.id, amount: Math.round(healed) });
+    }
+    if (shot.self?.shield) {
+      const before = m.shield;
+      m.shield = Math.min(m.config.shieldMax > 0 ? m.config.shieldMax : 250, m.shield + shot.self.shield);
+      if (m.shield > before) this.emit({ type: 'shield', targetId: m.id, amount: Math.round(m.shield - before) });
+    }
     return true;
   }
 
@@ -799,7 +809,7 @@ export class BattleSim {
 
   private applyDamage(
     m: BattleMobile, raw: number,
-    opts: { element: Element; sourceX: number; sourceY: number; team: number; ownerId: string; crit: boolean },
+    opts: { element: Element; sourceX: number; sourceY: number; team: number; ownerId: string; crit: boolean; weak?: boolean },
   ): number {
     if (!m.alive) return 0;
     let dmg = raw;
@@ -822,7 +832,7 @@ export class BattleSim {
     m.hp = Math.max(0, m.hp - remaining);
     this.emit({
       type: 'hit', targetId: m.id, damage: Math.round(remaining),
-      crit: opts.crit, absorbed: Math.round(absorbed),
+      crit: opts.crit, absorbed: Math.round(absorbed), weak: opts.weak,
     });
     if (m.team !== opts.team) this.lessonHit = true;
     if (m.team === opts.team && m.id !== opts.ownerId) this.allyDamageTaken += remaining + absorbed;
@@ -887,9 +897,11 @@ export class BattleSim {
         }
         const bonus = this.impactBonus(ownerId,m,m.team !== ownerTeam,directTargetId === m.id);
         const crit = this.rng() < critChance;
-        this.applyDamage(m, raw*(1+bonus), {
+        const w = m.config.weak;
+        const weak = !!w && m.team !== ownerTeam && Math.hypot(m.x + w.x * m.facing - x, m.y + w.y - y) <= w.r + config.explosionRadius * 0.3;
+        this.applyDamage(m, raw*(1+bonus)*(weak ? 1.5 : 1), {
           element: config.element, sourceX: x, sourceY: y,
-          team: ownerTeam, ownerId, crit,
+          team: ownerTeam, ownerId, crit, weak,
         });
         if (config.knockback !== 0 && m.alive) {
           const pull = config.knockback < 0;

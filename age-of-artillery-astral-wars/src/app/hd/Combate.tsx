@@ -4,7 +4,8 @@ import { HdScene } from '../../game/hd-scene';
 import { BattleSim } from '../../game/combat/battle';
 import { bridge } from '../../game/bridge';
 import { hd } from '../../game/hd-art';
-import { HERO_ART, HEROES } from '../../game/data/heroes';
+import { BOSS, HD_MAPS, HERO_ART, HEROES } from '../../game/data/heroes';
+import { OUTFITS, RIDERS } from '../../game/data/outfits';
 import { windDirectionLabel } from '../../game/weather/wind';
 import { useGame } from '../store';
 import { onBattleMessage, onCutIn, type CutIn } from '../bus';
@@ -43,7 +44,7 @@ function Hold({ className, label, disabled, start, stop, children }: { className
 export default function Combate() {
   const size = useStage();
   const session = useGame((s) => s.battleSession);
-  const { startBattle, navigate, updateSettings, grantBattle } = useGame.getState();
+  const { startBattle, navigate, updateSettings, grantBattle, addCoins } = useGame.getState();
   const help = useGame((s) => s.settings.trajectoryHelp);
   const box = useRef<HTMLDivElement>(null);
   const game = useRef<Phaser.Game | null>(null);
@@ -63,16 +64,21 @@ export default function Combate() {
     const el = box.current; if (!el) return;
     const st = useGame.getState();
     const hero = HEROES.find((h) => h.id === st.heroId) ?? HEROES[0];
-    const rival = HEROES.find((h) => h.id !== hero.id)!;
+    const one = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+    const boss = st.hdMode === 'jefe';
+    const rival = boss ? BOSS : one(HEROES.filter((h) => h.id !== hero.id));
+    const mapId = boss ? 'volcan' : HD_MAPS.find((m) => m.id === st.hdMap)?.id ?? one(HD_MAPS).id;
+    const foe = RIDERS.find((r) => r.id !== st.rider)!;
     const sim = new BattleSim({
-      mapId: 'cielo', seed: Math.floor(Math.random() * 1e9), mode: 'solo', friendlyFire: 'none', turnSeconds: 30, fields: false,
+      mapId, seed: Math.floor(Math.random() * 1e9), mode: 'solo', friendlyFire: 'none', turnSeconds: 30, fields: false,
       players: [
         { mobileId: hero.id, team: 0, pilotId: null, isBot: false, items: LOADOUT, spawnIndex: 0 },
-        { mobileId: rival.id, team: 1, pilotId: null, isBot: true, difficulty: st.battleConfig.difficulty, items: LOADOUT, spawnIndex: 1 },
+        { mobileId: rival.id, team: 1, pilotId: null, isBot: true, difficulty: st.battleConfig.difficulty, items: boss ? ['shield'] : LOADOUT, spawnIndex: boss ? 2 : 1 },
       ],
     });
     sim.previewEnabled = st.settings.trajectoryHelp;
-    bridge.names = { [sim.mobiles[0].id]: st.playerName.trim() || 'Piloto', [sim.mobiles[1].id]: HERO_ART[rival.id].pilot };
+    bridge.names = { [sim.mobiles[0].id]: st.playerName.trim() || 'Piloto', [sim.mobiles[1].id]: HERO_ART[rival.id].pilot || foe.name };
+    bridge.riders = { [sim.mobiles[0].id]: `${st.rider}_${st.outfit}`, [sim.mobiles[1].id]: `${foe.id}_${one(OUTFITS).id}` };
     bridge.sim = sim; bridge.paused = false; granted.current = false;
     setPaused(false); setShot('s1'); setLines([]); setCut(null);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -95,6 +101,7 @@ export default function Combate() {
   useEffect(() => {
     if (hud?.phase !== 'over' || granted.current) return;
     granted.current = true; grantBattle(hud.winner === 0, bridge.sim?.playerMobile()?.shotsFired ?? 0);
+    if (hud.winner === 0 && useGame.getState().hdMode === 'jefe') addCoins(280);
   }, [hud?.phase]);
 
   const fire = () => { if (bridge.sim?.fire(shotRef.current)) setHud(snap(bridge.sim)); };
@@ -190,13 +197,15 @@ export default function Combate() {
           <Hold className="up" label="Subir ángulo" disabled={!hud.can} start={() => turn(1)} stop={() => turn(0)} /><Hold className="dn" label="Bajar ángulo" disabled={!hud.can} start={() => turn(-1)} stop={() => turn(0)} /></div>
         <button type="button" className="hd-fire" aria-label="Disparar" disabled={!hud.can} onClick={fire}><img src={hd('fuego')} alt="" /></button>
 
-        {cut && <div className={`hd-cut ${cut.ally ? 'ally' : 'foe'}`}><img src={hd(`${cut.mobileId}_cuerpo`)} alt="" /><strong>{cut.shotName}</strong></div>}
+        {cut && <div className={`hd-cut ${cut.ally ? 'ally' : 'foe'}`}><img className={cut.pilotId ? 'rider' : ''} src={hd(cut.pilotId ? `piloto_${cut.pilotId}` : `${cut.mobileId}_cuerpo`)} alt="" /><strong>{cut.shotName}</strong></div>}
 
         {(paused || over) && <div className="hd-veil"><section className="hd-panel" role="dialog" aria-label={over ? 'Resultado' : 'Pausa'}>
           <h2 className={over ? (hud.winner === 0 ? 'win' : 'lose') : ''}>{over ? (hud.winner === 0 ? '¡VICTORIA!' : hud.winner === null ? 'EMPATE' : 'DERROTA') : 'PAUSA'}</h2>
+          {over && <p className="gain">+{hud.winner === 0 ? (useGame.getState().hdMode === 'jefe' ? 400 : 120) : 40} de oro</p>}
           {!over && <button type="button" onClick={() => pause(false)}>Continuar</button>}
           {!over && <button type="button" aria-pressed={help} onClick={() => { updateSettings({ trajectoryHelp: !help }); if (bridge.sim) bridge.sim.previewEnabled = !help; }}>Guía de tiro: {help ? 'sí' : 'no'}</button>}
           <button type="button" onClick={() => startBattle()}>{over ? 'Revancha' : 'Reiniciar'}</button>
+          {over && <button type="button" onClick={() => navigate('armario')}>Ir al armario</button>}
           <button type="button" onClick={() => navigate('home')}>Salir al inicio</button>
         </section></div>}
       </>}

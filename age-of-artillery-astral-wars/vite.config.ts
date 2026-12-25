@@ -5,7 +5,9 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   server: { host: true, port: 5173 },
-  build: { target: 'es2020', chunkSizeWarningLimit: 2000 },
+  build: {
+    // Arte con nombre estable; código y estilos con huella.
+    rollupOptions: { output: { assetFileNames: (a) => (a.names?.[0]?.endsWith('.webp') ? 'assets/[name][extname]' : 'assets/[name]-[hash][extname]') } }, target: 'es2020', chunkSizeWarningLimit: 2000 },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

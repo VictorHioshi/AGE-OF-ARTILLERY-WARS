@@ -5,13 +5,14 @@ import { idbStorage } from '../persistence/idb';
 import { PILOT_MAP, STARTER_PILOT_IDS } from '../game/data/pilots';
 import { MOBILES } from '../game/data/mobiles';
 import { CLASSIC_MAP_ID } from '../game/data/maps';
+import { OUTFITS, type Rider } from '../game/data/outfits';
 import { ITEMS } from '../game/data/items';
 import { COSMETICS, cosmeticKey, DEFAULT_EQUIP, FREE_COSMETICS, type Equip, type Slot } from '../game/data/cosmetics';
 import { MISSION_DEFS, emptyMissionProgress, todayKey } from '../game/data/missions';
 import { MULTI_COST, SINGLE_COST, summon, type PullResult } from '../services/gacha';
 
 export type Screen =
-  | 'home' | 'style' | 'prepare' | 'loadout' | 'battle' | 'hangar' | 'pilots' | 'mobiles'
+  | 'home' | 'armario' | 'style' | 'prepare' | 'loadout' | 'battle' | 'hangar' | 'pilots' | 'mobiles'
   | 'academy' | 'lab' | 'gacha' | 'missions' | 'settings';
 
 export type BattleMode = 'training' | '1v1' | '2v2';
@@ -60,6 +61,11 @@ interface GameStore {
   loadout: string[];
   heroId: string;
   playerName: string;
+  rider: Rider;
+  outfit: string;
+  ownedOutfits: string[];
+  hdMap: string;
+  hdMode: 'duelo' | 'jefe';
   battleConfig: BattleConfig;
   activeLessonId: string | null;
   ownedPilots: OwnedPilot[];
@@ -79,6 +85,8 @@ interface GameStore {
   setSelectedPilot: (id: string | null) => void;
   setHero: (id: string) => void;
   setPlayerName: (name: string) => void;
+  setHd: (patch: Partial<Pick<GameStore, 'rider' | 'hdMap' | 'hdMode'>>) => void;
+  wearOutfit: (id: string) => boolean;
   setLoadout: (items: string[]) => void;
   addXp: (n: number) => void;
   addCoins: (n: number) => void;
@@ -115,6 +123,11 @@ export const useGame = create<GameStore>()(
       loadout: ['heal', 'windscreen'],
       heroId: 'tigre',
       playerName: 'HioshiVAL',
+      rider: 'm',
+      outfit: 'base',
+      ownedOutfits: ['base'],
+      hdMap: 'azar',
+      hdMode: 'duelo',
       battleConfig: {...defaultBattle},
       activeLessonId: null,
       ownedPilots: defaultOwned.map((p) => ({ ...p })),
@@ -152,6 +165,17 @@ export const useGame = create<GameStore>()(
       },
       setHero: (id) => set({ heroId: id }),
       setPlayerName: (name) => set({ playerName: name.slice(0, 12) }),
+      setHd: (patch) => set(patch),
+      // Se pone el set; si aún no es suyo, lo compra con oro.
+      wearOutfit: (id) => {
+        const s = get();
+        const item = OUTFITS.find((o) => o.id === id);
+        if (!item) return false;
+        if (s.ownedOutfits.includes(id)) { set({ outfit: id }); return true; }
+        if (s.profile.coins < item.price) return false;
+        set({ outfit: id, ownedOutfits: [...s.ownedOutfits, id], profile: { ...s.profile, coins: s.profile.coins - item.price } });
+        return true;
+      },
       setLoadout: (items) => {
         const valid = items.filter((id) => ITEMS.some((i) => i.id === id)).slice(0, 2);
         set({ loadout: valid });
@@ -300,6 +324,11 @@ export const useGame = create<GameStore>()(
         loadout: state.loadout,
         heroId: state.heroId,
         playerName: state.playerName,
+        rider: state.rider,
+        outfit: state.outfit,
+        ownedOutfits: state.ownedOutfits,
+        hdMap: state.hdMap,
+        hdMode: state.hdMode,
         battleConfig: state.battleConfig,
         ownedPilots: state.ownedPilots,
         lessonProgress: state.lessonProgress,
